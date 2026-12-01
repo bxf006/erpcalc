@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="EN 14825 综合工具包：SCOP / SEER 季节能效、水泵功率修正与出水温度修正。">
+  <title>SCOP 工具 · EN 14825 综合工具包</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e5bb5'/%3E%3Cpath d='M16 43V31m16 12V19m16 24V26' stroke='white' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="suite.css">
+  <script src="suite.js" defer></script>
+</head>
+<body>
+  <button class="dock-trigger" id="dock-trigger" type="button" aria-label="展开工具导航" aria-expanded="false" aria-controls="tool-dock" title="展开工具导航">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg><span>工具</span>
+  </button>
+  <aside class="tool-dock" id="tool-dock" aria-label="工具导航" aria-hidden="true" inert>
+    <div class="dock-brand">
+      <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18v-6m7 6V5m7 13V9"/></svg></span>
+      <div><strong>EN 14825</strong><span>综合工具包</span></div>
+    </div>
+    <div class="dock-label" aria-hidden="true">选择计算工具</div>
+    <div class="tool-tabs" role="tablist" aria-label="计算工具" aria-orientation="vertical">
+      <button class="tool-tab" id="tab-scop" type="button" role="tab" aria-selected="true" aria-controls="panel-scop" tabindex="0" data-tool="scop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V5m6 10V8"/></svg>
+        <span class="tab-copy"><strong>SCOP 工具</strong><small>SCOP / SEER 季节能效</small></span>
+      </button>
+      <button class="tool-tab" id="tab-pump" type="button" role="tab" aria-selected="false" aria-controls="panel-pump" tabindex="-1" data-tool="pump">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C9 7 5.5 11 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 11 15 7 12 3Z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>
+        <span class="tab-copy"><strong>水泵修正</strong><small>能力与消耗功率</small></span>
+      </button>
+      <button class="tool-tab" id="tab-temperature" type="button" role="tab" aria-selected="false" aria-controls="panel-temperature" tabindex="-1" data-tool="temperature">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0Z"/><path d="M12 8v9m0 0v1"/></svg>
+        <span class="tab-copy"><strong>温度修正</strong><small>出水温度逐轮迭代</small></span>
+      </button>
+    </div>
+    <p class="dock-note">移开自动收起 · 输入保留</p>
+    <div class="dock-footer"><span>热泵性能计算</span><span>v1.0</span></div>
+  </aside>
+
+  <main class="tool-workspace" aria-label="工具工作区">
+    <section class="tool-panel" id="panel-scop" role="tabpanel" aria-labelledby="tab-scop">
+      <iframe id="frame-scop" src="tools/scop/index.html" title="SCOP 与 SEER 季节能效计算工具"></iframe>
+    </section>
+    <section class="tool-panel" id="panel-pump" role="tabpanel" aria-labelledby="tab-pump" hidden>
+      <iframe id="frame-pump" data-src="tools/pump/index.html" title="水泵功率修正工具"></iframe>
+    </section>
+    <section class="tool-panel" id="panel-temperature" role="tabpanel" aria-labelledby="tab-temperature" hidden>
+      <iframe id="frame-temperature" data-src="tools/temperature/index.html" title="出水温度修正工具"></iframe>
+    </section>
+  </main>
+  <noscript><div class="script-notice">切换工具需要启用 JavaScript。也可直接打开：<a href="tools/scop/index.html">SCOP 工具</a>、<a href="tools/pump/index.html">水泵修正</a>、<a href="tools/temperature/index.html">温度修正</a>。</div></noscript>
+</body>
+</html>

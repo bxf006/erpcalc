@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="EN 14825:2022 制热出水温度修正，按气候、环温和 Pdesignh 自动计算部分负荷能力。">
+  <title>制热出水温修正 · EN 14825</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232454d8'/%3E%3Cpath d='M32 12C27 22 18 31 18 40a14 14 0 0 0 28 0c0-9-9-18-14-28Z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="calculator.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main class="page">
+  <header class="toolbar">
+    <div class="page-title"><h1>制热出水温修正</h1><span>EN 14825:2022 · Air-to-Water</span></div>
+    <div class="toolbar-actions"><button id="loadExample" class="button secondary" type="button" disabled>示例</button><button id="newCase" class="button secondary" type="button">新工况</button><button id="openConfig" class="button config-chip" type="button"><span id="configChipText">加载配置…</span></button></div>
+  </header>
+  <div id="configNotice" class="notice" role="status">正在自动读取 config.json…</div>
+  <div id="demoNotice" class="notice" hidden>示例：平均气候 D 点，Pdesignh 40.3 kW，目标负荷 6.20 kW；能力与水温取附录 E.3。</div>
+  <div id="errorNotice" class="notice error-notice" role="alert" hidden></div>
+  <div id="printSummary" class="print-summary"></div>
+  <form id="testForm" novalidate>
+    <section class="card condition-card" aria-label="工况设置">
+      <div class="section-heading"><h2>工况</h2><span id="conditionLock" class="small-tag">可编辑</span></div>
+      <fieldset id="contextFields">
+        <legend class="sr-only">工况设置</legend>
+        <div class="condition-fields">
+          <div class="field"><label for="climate">气候</label><div class="select-wrap"><select id="climate" name="climate"><option value="average">平均气候</option><option value="warmer">温暖气候</option><option value="colder">寒冷气候</option></select></div></div>
+          <div class="field"><label for="testPoint">标准工况</label><div class="select-wrap"><select id="testPoint" name="testPoint"><option value="custom">自定义环温</option><option value="A">A · −7°C</option><option value="B">B · +2°C</option><option value="C">C · +7°C</option><option value="D">D · +12°C</option><option value="G" disabled>G · −15°C</option></select></div></div>
+          <div class="field"><label for="ambientC">环温 T<sub>j</sub></label><div class="input-wrap"><input id="ambientC" name="ambientC" type="number" step="any" inputmode="decimal" placeholder="如 7" required><span class="input-unit">°C</span></div></div>
+          <div class="field"><label for="pdesignhKw">Pdesignh</label><div class="input-wrap"><input id="pdesignhKw" name="pdesignhKw" type="number" min="0" step="any" inputmode="decimal" placeholder="设计制热负荷" required><span class="input-unit">kW</span></div></div>
+          <div class="field"><label for="targetC">目标平均出水温度</label><div class="input-wrap"><input id="targetC" name="targetC" type="number" step="any" inputmode="decimal" placeholder="如 30" required><span class="input-unit">°C</span></div></div>
+        </div>
+        <div class="load-strip" aria-live="polite"><span>设计环温 <strong id="designTemperatureValue">−10 °C</strong></span><span>负荷率 <strong id="partLoadValue">—</strong></span><span class="load-total">目标部分负荷能力 <output id="loadKw" for="climate ambientC pdesignhKw">—</output><span>kW</span></span></div>
+        <p id="loadHint" class="field-hint">部分负荷能力 = Pdesignh × (环温 − 16) / (设计环温 − 16)</p>
+        <div class="settings-row">
+          <div class="field"><label class="sr-only" for="capacityControl">容量调节方式</label><div class="select-wrap"><select id="capacityControl" name="capacityControl"><option value="variable">变频 / 分级机组</option><option value="fixed">定容量机组</option></select></div></div>
+          <label id="minimumStepLabel" class="check-field"><input id="minimumStepConfirmed" type="checkbox"><span>已确认最小调节档位</span></label>
+          <div class="field"><label class="sr-only" for="waterMode">水流量方式</label><div class="select-wrap"><select id="waterMode" name="waterMode"><option value="fixed-flow">固定水流量</option><option value="fixed-delta">变流量 / 固定温差</option></select></div></div>
+          <span id="waterModeHint" class="field-hint">复测时保持原水流量。</span>
+        </div>
+        <div id="variableFlowFields" class="variable-flow-fields" hidden>
+          <div class="field delta-field"><label for="fixedDeltaTK">规定温差</label><div class="input-wrap"><input id="fixedDeltaTK" name="fixedDeltaTK" type="number" min="0" step="any" inputmode="decimal"><span class="input-unit">K</span></div></div>
+          <details class="flow-details"><summary>最小流量检查（可选）</summary><div class="flow-inputs"><div class="field"><label for="minimumFlowKgS">制造商最小流量</label><div class="input-wrap"><input id="minimumFlowKgS" name="minimumFlowKgS" type="number" min="0" step="any" inputmode="decimal" placeholder="不填则不检查"><span class="input-unit">kg/s</span></div></div><div class="field"><label for="specificHeatKJPerKgK">介质比热容</label><div class="input-wrap"><input id="specificHeatKJPerKgK" name="specificHeatKJPerKgK" type="number" min="0" step="any" inputmode="decimal"><span class="input-unit wide-unit">kJ/(kg·K)</span></div></div></div></details>
+        </div>
+      </fieldset>
+      <p id="lockedHint" class="field-hint" hidden>已记录，修改目标条件请新建工况。</p>
+    </section>
+    <div class="workspace-grid">
+      <section class="card measurement-card" aria-labelledby="measurementTitle">
+        <div class="section-heading"><h2 id="measurementTitle">实测数据</h2><span id="roundBadge" class="small-tag">第 1 轮</span></div>
+        <div id="nextSettings" class="next-settings" hidden></div>
+        <div class="measurement-fields">
+          <div class="field"><label for="capacityKw">实测制热能力</label><div class="input-wrap"><input id="capacityKw" name="capacityKw" type="number" min="0" step="any" inputmode="decimal" placeholder="如 58" required><span class="input-unit">kW</span></div></div>
+          <div class="field"><label for="inletC">实测进水温度</label><div class="input-wrap"><input id="inletC" name="inletC" type="number" step="any" inputmode="decimal" placeholder="如 22" required><span class="input-unit">°C</span></div></div>
+          <div class="field"><label for="outletC">实测出水温度</label><div class="input-wrap"><input id="outletC" name="outletC" type="number" step="any" inputmode="decimal" placeholder="如 30" required><span class="input-unit">°C</span></div></div>
+        </div>
+        <div class="measurement-footer"><span id="toleranceValue" class="field-hint">ε 待加载</span><button id="calculateButton" class="button primary" type="submit" disabled>计算并记录</button></div>
+      </section>
+      <section id="resultCard" class="card result-card" aria-labelledby="resultTitle" aria-live="polite">
+        <div class="section-heading"><h2 id="resultTitle">结果</h2><span id="resultStatus" class="status-badge neutral">待计算</span></div>
+        <p id="emptyResult" class="empty-result">填写实测数据后计算。</p>
+        <div id="resultContent" hidden>
+          <div class="result-lead"><div><p id="primaryResultLabel" class="muted-label">下一轮建议出水</p><div class="primary-number"><span id="primaryResultValue">—</span><span id="primaryResultUnit">°C</span></div></div><div class="result-side"><span id="secondaryResultLabel" class="muted-label"></span><strong id="secondaryResultValue"></strong></div></div>
+          <p id="primaryResultHint" class="field-hint"></p>
+          <div class="metric-grid"><div><span>能力 / 目标</span><strong id="coverageValue">—</strong></div><div><span>CR</span><strong id="crValue">—</strong></div><div><span>平均出水</span><strong id="averageValue">—</strong></div><div><span>偏差 e</span><strong id="errorValue">—</strong></div></div>
+          <div id="flowResult" class="flow-result" hidden></div>
+          <div class="result-actions"><span id="recordNotice" class="field-hint"></span><button id="nextRound" class="button secondary" type="button" hidden>下一轮</button></div>
+          <details class="calculation-detail"><summary>计算明细</summary><div id="resultExplanation"></div></details>
+        </div>
+      </section>
+    </div>
+  </form>
+  <section class="card history-card" aria-label="迭代记录">
+    <div class="section-heading"><h2>记录 <span id="historyCount">0 轮</span></h2><div class="history-actions"><button id="exportCsv" class="button secondary" type="button" disabled>导出 CSV</button><button id="printReport" class="button secondary" type="button" disabled>打印</button></div></div>
+    <div class="table-scroll"><table><caption class="sr-only">逐轮实测数据与修正结果</caption><thead><tr><th scope="col">轮次</th><th scope="col">能力 kW</th><th scope="col">进水 °C</th><th scope="col">出水 °C</th><th scope="col">CR</th><th scope="col">平均出水 °C</th><th scope="col">偏差 K</th><th scope="col">下轮出水 °C</th><th scope="col">判定</th></tr></thead><tbody id="historyBody"><tr class="empty-row"><td colspan="9">暂无记录</td></tr></tbody></table></div>
+    <div class="history-footer"><span id="historyContext">输入环温和 Pdesignh，自动计算目标负荷。</span><span>关闭前请导出。</span></div>
+  </section>
+  <details class="method-panel"><summary>公式与标准负荷率</summary><div class="method-body">
+    <p>pl = (T<sub>j</sub> − 16) / (T<sub>designh</sub> − 16)；Q<sub>load</sub> = Pdesignh × pl（公式 20）。标准工况与自定义环温均按公式计算，显示舍入不影响结果。</p>
+    <p>T<sub>out,av</sub> = T<sub>in,test</sub> + (T<sub>out,test</sub> − T<sub>in,test</sub>) × CR；CR = min(Q<sub>load</sub> / P<sub>n</sub>, 1)（公式 38）。</p>
+    <p>e = T<sub>target</sub> − T<sub>out,av</sub>；下轮建议出水 = 本轮实测出水 + e；|e| ≤ ε 时采用本轮实测水温。</p>
+    <div class="table-scroll"><table><thead><tr><th>气候</th><th>设计环温</th><th>A / −7°C</th><th>B / +2°C</th><th>C / +7°C</th><th>D / +12°C</th><th>G / −15°C</th></tr></thead><tbody><tr><td>平均</td><td>−10°C</td><td>88.46%</td><td>53.85%</td><td>34.62%</td><td>15.38%</td><td>不适用</td></tr><tr><td>温暖</td><td>+2°C</td><td>不适用</td><td>100.00%</td><td>64.29%</td><td>28.57%</td><td>不适用</td></tr><tr><td>寒冷</td><td>−22°C</td><td>60.53%</td><td>36.84%</td><td>23.68%</td><td>10.53%</td><td>81.58%</td></tr></tbody></table></div>
+    <p>G 为寒冷气候附加工况，是否需测按 TOL 条件判定。环温低于设计环温时负荷率可超过 100%；达到 16°C 时制热负荷为 0。</p>
+    <p>适用于变出水温、需启停的制热工况。最小档位能力超过目标负荷 110% 时执行修正。ε 由 config.json 设置，初值 0.3 K；其他试验条件按标准执行。</p>
+  </div></details>
+</main>
+<dialog id="configDialog" aria-labelledby="configTitle"><div class="dialog-heading"><h2 id="configTitle">配置</h2><button id="closeConfig" class="icon-button" type="button" aria-label="关闭配置">×</button></div><div class="dialog-body"><dl class="config-summary"><div><dt>收敛偏差</dt><dd id="dialogTolerance">未加载</dd></div><div><dt>来源</dt><dd id="configSource">—</dd></div></dl><p>网页自动加载同目录 config.json；修改 <code>convergenceToleranceK</code> 后刷新或重载。切换配置会新建工况，请先导出记录。</p><p id="fileModeHelp" hidden>直接打开本地 HTML 时受浏览器限制，可手动导入；部署到 GitHub Pages 后无需导入。</p><div class="dialog-actions"><button id="reloadConfig" class="button primary" type="button">重载配置</button><button id="chooseConfig" class="button secondary" type="button" hidden>导入本地配置</button></div><p id="configMessage" role="status"></p></div></dialog>
+<input id="configFile" class="sr-only" type="file" accept=".json,application/json" tabindex="-1" aria-label="选择 JSON 配置文件">
+<noscript><p class="notice error-notice">请启用 JavaScript。</p></noscript>
+</body>
+</html>

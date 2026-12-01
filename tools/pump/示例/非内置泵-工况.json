@@ -1,0 +1,42 @@
+{
+  "tool": "en14825-pump-correction",
+  "schemaVersion": 1,
+  "standard": "EN 14825:2022 / EN 14511-3:2018",
+  "input": {
+    "caseName": "示例 · 非内置泵 A7_W35",
+    "capacityMethod": "measured",
+    "measuredHeatKw": "10",
+    "measuredPower": "2.5",
+    "powerUnit": "kW",
+    "waterFlow": "",
+    "waterFlowUnit": "m3/h",
+    "inletC": "",
+    "outletC": "",
+    "density": "1000",
+    "specificHeat": "4.186",
+    "notes": "演示数据",
+    "sourceEnabled": false,
+    "loadPump": {
+      "mode": "external",
+      "flow": "1.8",
+      "flowUnit": "m3/h",
+      "pressure": "30",
+      "pressureUnit": "kPa",
+      "type": "glandless",
+      "efficiencyMethod": "auto",
+      "efficiency": "",
+      "motorEfficiency": ""
+    },
+    "sourcePump": {
+      "mode": "external",
+      "flow": "",
+      "flowUnit": "m3/h",
+      "pressure": "",
+      "pressureUnit": "kPa",
+      "type": "glandless",
+      "efficiencyMethod": "auto",
+      "efficiency": "",
+      "motorEfficiency": ""
+    }
+  }
+}

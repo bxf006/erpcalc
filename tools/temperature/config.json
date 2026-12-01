@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "standard": "EN 14825:2022",
+  "application": "air-to-water-heating",
+  "convergenceToleranceK": 0.3,
+  "display": {
+    "temperatureDecimals": 2,
+    "capacityDecimals": 3,
+    "ratioDecimals": 6
+  },
+  "defaults": {
+    "waterMode": "fixed-flow",
+    "fixedDeltaTK": 5,
+    "specificHeatKJPerKgK": 4.186
+  }
+}

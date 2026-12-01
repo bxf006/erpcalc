@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="EN 14825:2022 水泵功率修正，制热与制冷双 Tab，计算制热量/COP、制冷量/EER 及有效消耗功率。">
+  <title>水泵功率修正 · EN 14825:2022</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232454d8'/%3E%3Cpath d='M32 12C26 22 18 31 18 40a14 14 0 0 0 28 0c0-9-8-18-14-28Z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="calculator.js" defer></script>
+  <script src="storage.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main class="page">
+  <header class="toolbar">
+    <h1>水泵修正 <span>EN 14825:2022</span></h1>
+    <div class="actions"><button id="example" type="button" disabled>示例</button><button id="reset" type="button" title="清空当前 Tab 及其本地记录" disabled>清空</button></div>
+  </header>
+  <div class="mode-bar"><div class="operation-tabs" role="tablist" aria-label="运行模式"><button id="heatingTab" type="button" role="tab" aria-selected="true" aria-controls="calculationPanel" tabindex="0" disabled>制热 · COP</button><button id="coolingTab" type="button" role="tab" aria-selected="false" aria-controls="calculationPanel" tabindex="-1" disabled>制冷 · EER</button></div><span id="demoNotice" class="demo-tag" hidden>示例数据</span><span id="storageStatus" class="storage-status" role="status" aria-live="polite">读取本地数据…</span></div>
+  <div id="calculationPanel" role="tabpanel" aria-labelledby="heatingTab">
+  <div id="error" class="notice error" role="alert" hidden></div>
+  <form id="form" novalidate>
+    <fieldset id="inputFields" disabled>
+    <div class="workspace">
+      <div class="input-column">
+        <section class="card" aria-label="实测参数">
+          <div class="fields two">
+            <div class="field"><label for="caseName">工况名称</label><input id="caseName" type="text" maxlength="120" placeholder="如 A7/W35 · B 点"></div>
+            <div class="field"><label id="capacityMethodLabel" for="capacityMethod">制热量输入方式</label><select id="capacityMethod"><option id="measuredOption" value="measured">直接输入实测制热量</option><option value="water">流量与进出水温计算</option></select></div>
+            <div class="field" id="measuredCapacityField"><label id="measuredCapacityLabel" for="measuredCapacityKw">未修正实测制热量</label><div class="with-unit"><input id="measuredCapacityKw" type="text" inputmode="decimal" placeholder="如 10.000"><span>kW</span></div></div>
+            <div class="field"><label for="measuredPower">未修正实测消耗功率</label><div class="with-unit"><input id="measuredPower" type="text" inputmode="decimal" placeholder="如 2.500"><select id="powerUnit" aria-label="消耗功率单位"><option value="kW">kW</option><option value="W">W</option></select></div></div>
+          </div>
+          <div id="waterFields" class="fields three inset" hidden>
+            <div class="field"><label for="waterFlow">负荷侧体积流量</label><div class="with-unit"><input id="waterFlow" type="text" inputmode="decimal" placeholder="如 1.800"><select id="waterFlowUnit" aria-label="水侧体积流量单位"><option value="m3/h">m³/h</option><option value="L/min">L/min</option><option value="L/s">L/s</option><option value="m3/s">m³/s</option></select></div></div>
+            <div class="field"><label for="inletC">实测进水温度</label><div class="with-unit"><input id="inletC" type="text" inputmode="decimal" placeholder="如 30"><span>°C</span></div></div>
+            <div class="field"><label for="outletC">实测出水温度</label><div class="with-unit"><input id="outletC" type="text" inputmode="decimal" placeholder="如 35"><span>°C</span></div></div>
+            <div class="field"><label for="density">介质密度 ρ</label><div class="with-unit"><input id="density" type="text" inputmode="decimal" value="1000"><span>kg/m³</span></div></div>
+            <div class="field"><label for="specificHeat">比热容 c<sub>p</sub></label><div class="with-unit"><input id="specificHeat" type="text" inputmode="decimal" value="4.186"><span>kJ/(kg·K)</span></div></div>
+            <p class="hint">初始物性为工程参考值，请按实际介质及平均温度确认。</p>
+          </div>
+          <p id="meterHint" class="hint"></p>
+        </section>
+        <section class="card" aria-labelledby="loadTitle">
+          <div class="section-title"><h2 id="loadTitle">负荷侧水泵</h2><span id="loadCircuitLabel" class="muted">供暖水侧</span></div>
+          <div id="loadPump"></div>
+        </section>
+        <section class="card source-card">
+          <label class="check"><input id="sourceEnabled" type="checkbox"><span id="sourceToggleLabel">同时修正热源侧水泵</span><span id="sourceTypeLabel" class="muted">水 / 盐水源机组</span></label>
+          <div id="sourceFields" hidden><p id="sourceHint" class="hint">热源侧仅修正消耗功率；制热量按负荷侧测量及修正。</p><div id="sourcePump"></div></div>
+        </section>
+        <details class="card compact"><summary>备注</summary><label class="sr-only" for="notes">工况备注</label><textarea id="notes" rows="2" maxlength="2000" placeholder="介质浓度、仪表计量边界或不修正原因等"></textarea></details>
+        <div class="calculate-bar"><button class="primary" type="submit">计算</button></div>
+      </div>
+      <aside class="result-column">
+        <section id="resultCard" class="card result-card" aria-live="polite">
+          <div class="result-heading"><span id="status" class="badge neutral">待计算</span></div>
+          <p id="empty" class="empty">填写参数后计算，结果将自动保存在本机。</p>
+          <div id="result" hidden>
+            <div class="cop-result"><span id="ratioLabel">修正后 COP</span><div><output id="ratio">—</output><span class="cop-unit">kW/kW</span></div><p id="ratioCompare"></p></div>
+            <div class="metrics"><div><span id="capacityResultLabel">修正后制热量</span><p><output id="capacity">—</output> <small>kW</small></p><span id="capacityDelta" class="delta"></span></div><div><span>修正后消耗功率</span><p><output id="power">—</output> <small>kW</small></p><span id="powerDelta" class="delta"></span></div></div>
+            <details class="result-detail"><summary>修正前后对比</summary><div class="table-scroll"><table class="comparison"><caption class="sr-only">修正前后对比</caption><thead><tr><th>项目</th><th>实测</th><th>修正后</th></tr></thead><tbody id="comparison"></tbody></table></div></details>
+            <div id="warnings" class="result-notes"></div>
+            <div class="result-actions"><button id="csv" type="button" disabled>导出 CSV</button><button id="print" type="button" disabled>打印 / PDF</button></div>
+          </div>
+          <details id="processDetails" class="result-detail" hidden><summary>计算明细</summary><div id="process" class="process"></div></details>
+        </section>
+      </aside>
+    </div>
+    </fieldset>
+  </form>
+  </div>
+  <details class="card standards" id="standardDetails">
+    <summary>公式与标准说明</summary>
+    <div class="reference-grid">
+      <div><h3>制热 / 制冷与功率分别修正</h3><p>q 使用 m³/s，压差使用 Pa，H = q × Δp 为水力功率（W），η 为水泵总效率。</p><div class="formula">消耗功率修正量：C<sub>P</sub> = H / η<br>泵热修正量：C<sub>Q</sub> = H × (f − η) / η<br>制热 COP / 制冷 EER = Q<sub>修正</sub> / P<sub>有效</sub></div><p>湿转子泵 f = 1；非内置干转子泵 f = 0.88；内置干转子泵 f 采用所输入的电机效率 IE。</p><div class="table-scroll"><table><caption class="sr-only">水泵修正方向</caption><thead><tr><th>水泵配置</th><th>制热量</th><th>制冷量</th><th>功率</th></tr></thead><tbody><tr><td>内置泵 · 有余压</td><td>− C<sub>Q</sub></td><td>+ C<sub>Q</sub></td><td>− C<sub>P</sub></td></tr><tr><td>非内置泵</td><td>+ C<sub>Q</sub></td><td>− C<sub>Q</sub></td><td>+ C<sub>P</sub></td></tr><tr><td>内置泵 · 需辅助</td><td>0</td><td>0</td><td>+ C<sub>P</sub></td></tr></tbody></table></div><p>表中修正量为 W，加到 kW 数据前除以 1000。制热与制冷的能力修正方向相反，功率修正方向相同。</p></div>
+      <div><h3>压差与电表边界</h3><p>内置泵输入可用机外静压差 Δpₑ；非内置泵输入机组内部静压降的正绝对值，即 −Δpᵢ。辅助泵模式输入包含内置泵作用后的机组净压降。零净压降时功率修正为 0。</p><p>实测消耗功率应包括机组运行的压缩机、控制器、风机及内置泵等。外置试验台泵的全部实测功率应从输入中排除，工具仅补入标准归属机组的份额。制造商单独交付、要求配套运行的泵按内置泵处理。</p><p>实测能力使用修正前、负荷侧测量数据。水侧 Q（kW）= q × ρ × cₚ × ΔT；制热 ΔT = T出 − T进，制冷 ΔT = T进 − T出。cₚ 为 kJ/(kg·K)，水侧流量自动同步。</p><p>制冷模式的冷却侧水泵仅修正消耗功率，不直接修正制冷量。远置冷凝器辅助液泵按 4.1.7 排除，不纳入该冷却侧选项。</p></div>
+      <div><h3>水泵效率</h3><p>自动方式采用 EN 14511-3:2018 附录 G 的效率关系。非内置泵按 H ≤ 300 W 采用湿转子，H &gt; 300 W 采用干转子。内置泵按实际结构选择。</p><div class="formula small">湿转子：η = 0.35844 × H /<br>[1.7 × H + 17 × (1 − e<sup>−0.3H</sup>)] × 0.49 / 0.23<br>干转子 H ≤ 500 W：η = 0.0721 × H<sup>0.3183</sup><br>干转子 H &gt; 500 W：η = 0.092 × ln(H) − 0.0403</div><p>手动输入采用总效率百分数（例如 35 表示 35%）。手动值不自动视为符合附录 G；CSV 会保留输入方式。</p></div>
+      <div><h3>标准条款与资料</h3><ul><li>EN 14825:2022：第 2 章规范性引用；3.1.17 的 COPd 及 3.1.37 的 EERd 定义。</li><li>EN 14511-3:2018：4.1.4.4，制热量 / 制冷量修正；4.1.5.4，消耗功率修正；附录 G，水泵效率。</li><li>有压配水网络等特殊应用的适用性应按相应条款确认。「不修正」选项须明确适用原因。</li></ul><p><a href="https://standards.iteh.ai/catalog/standards/cen/9fcc3835-2b65-478e-920e-3f3bacb6d2c5/en-14825-2022" target="_blank" rel="noreferrer">EN 14825:2022 资料与预览</a><br><a href="https://cdn.standards.iteh.ai/samples/59176/a2d375e83a5c48d0954d6a72e12c42c1/SIST-EN-14511-3-2018.pdf" target="_blank" rel="noreferrer">EN 14511-3:2018 修正条款预览</a></p><p>按指定 2022 版 EN 14825 的引用口径实现；EN 14511-3:2022 对应条款编号为 4.1.3.4、4.1.4.4 和附录 F。</p></div>
+    </div>
+  </details>
+  <footer>EN 14511-3:2018 · v1.2 · 制热 / 制冷分别保留最近一次成功计算，存于当前浏览器 IndexedDB</footer>
+</main>
+<template id="pumpTemplate">
+  <div class="fields two">
+    <div class="field full"><label data-for="mode">水泵配置</label><select data-key="mode"><option value="external">非内置泵 · 使用试验台外置泵</option><option value="integrated">内置泵 · 有可用机外余压</option><option value="assist">内置泵 · 无可用余压 / 需辅助泵</option><option value="none">不作水泵修正 · 特殊适用情形</option></select></div>
+  </div>
+  <div data-section="parameters" class="fields two pump-parameters">
+    <div class="field"><label data-for="flow">实测体积流量</label><div class="with-unit"><input data-key="flow" type="text" inputmode="decimal" placeholder="如 1.800"><select data-key="flowUnit" aria-label="水泵体积流量单位"><option value="m3/h">m³/h</option><option value="L/min">L/min</option><option value="L/s">L/s</option><option value="m3/s">m³/s</option></select></div></div>
+    <div class="field"><label data-for="pressure" data-section="pressureLabel">机组内部静压降（正值）</label><div class="with-unit"><input data-key="pressure" type="text" inputmode="decimal" placeholder="如 30"><select data-key="pressureUnit" aria-label="压差单位"><option value="kPa">kPa</option><option value="Pa">Pa</option><option value="bar">bar</option></select></div></div>
+    <div data-section="typeField" class="field" hidden><label data-for="type">内置泵结构</label><select data-key="type"><option value="glandless">湿转子循环泵</option><option value="dry">干转子泵</option></select></div>
+    <div class="field"><label data-for="efficiencyMethod">总效率 η</label><select data-key="efficiencyMethod"><option value="auto">按附录 G 自动计算</option><option value="manual">手动输入总效率</option></select></div>
+    <div data-section="efficiencyField" class="field" hidden><label data-for="efficiency">水泵总效率</label><div class="with-unit"><input data-key="efficiency" type="text" inputmode="decimal" placeholder="如 35"><span>%</span></div></div>
+    <div data-section="motorField" class="field" hidden><label data-for="motorEfficiency">电机效率 IE</label><div class="with-unit"><input data-key="motorEfficiency" type="text" inputmode="decimal" placeholder="按电机资料填写"><span>%</span></div></div>
+  </div>
+  <p data-section="hint" class="hint pump-hint"></p>
+</template>
+</body>
+</html>

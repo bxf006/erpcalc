@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="离线计算水系统热泵 SCOPon、SCOP、SEERon、SEER、季节能效与年度供暖/制冷能耗。依据 EN 14825:2022，供暖和制冷分 Tab 录入。">
+  <title>SCOP · 季节供暖能效计算</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="calculator.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="seer-calculator.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="seer-app.js"></script>
+  <script defer src="tabs.js"></script>
+</head>
+<body>
+  <header class="tabs-header"><span class="tabs-brand">热泵季节能效</span><div class="calc-tabs" role="tablist" aria-label="计算类型"><button type="button" role="tab" id="heating-tab" aria-controls="heating-panel" aria-selected="true">供暖 SCOP</button><button type="button" role="tab" id="cooling-tab" aria-controls="cooling-panel" aria-selected="false" tabindex="-1">制冷 SEER</button></div></header>
+  <main>
+    <section id="heating-panel" role="tabpanel" aria-labelledby="heating-tab">
+    <div class="page-heading"><h1>SCOP 季节供暖能效</h1><div class="heading-actions"><button id="example-g" type="button">附录 G 示例</button><button id="example-h" type="button">附录 H 示例</button></div></div>
+    <section class="results" aria-label="计算结果">
+      <article class="metric"><div class="metric-top"><h2>SCOP<sub>on</sub></h2><span>运行模式</span></div><div class="metric-value" id="result-scopon">—</div><p>含辅助热源的季节性能系数</p></article>
+      <article class="metric"><div class="metric-top"><h2>SCOP</h2><span>全季节</span></div><div class="metric-value" id="result-scop">—</div><p>计入非运行模式能耗</p></article>
+      <article class="metric accent"><div class="metric-top"><h2>η<sub>s</sub></h2><span>季节供暖能效</span></div><div class="metric-value"><span id="result-eta">—</span><small>%</small></div><p id="eta-caption">SCOP / 2.5 × 100 − F(1) − F(2)</p></article>
+      <article class="metric"><div class="metric-top"><h2>Q<sub>HE</sub></h2><span>年度供暖能耗</span></div><div class="metric-value"><span id="result-qhe">—</span><small>kWh</small></div><p id="qhe-caption">按标准参考供暖季计算</p></article>
+    </section>
+    <div class="result-toolbar"><div id="result-status" role="status" aria-live="polite">填写工况后，点击“计算季节能效”。</div><div class="result-actions"><button id="export-csv" disabled type="button">导出 CSV</button><button id="print" disabled type="button">打印结果</button></div></div>
+    <form id="calculator-form" novalidate>
+      <div class="work-area">
+        <div class="input-column">
+          <section class="panel"><div class="section-heading"><div><h2>工况设置</h2><p>定义设计负荷与机组运行范围</p></div><span class="chip">附录 B · ≤ 400 kW</span></div>
+            <div class="field-grid">
+              <label class="full">工况名称<input id="name" name="name" type="text" maxlength="100" placeholder="例如：样机 A · 35°C 应用"></label>
+              <label>参考气候<select id="climate" name="climate"><option value="average">平均气候 / Average</option><option value="warmer">温暖气候 / Warmer</option><option value="colder">寒冷气候 / Colder</option></select></label>
+              <label>热泵类型<select id="source" name="source"><option value="air">室外空气—水</option><option value="exhaust">排风空气—水</option><option value="water">水—水</option><option value="brine">盐水—水</option><option value="dx">直接膨胀—水</option></select></label>
+              <label>容量调节<select id="control" name="control"><option value="fixed">定频 / 固定容量</option><option value="variable">变频 / 分级容量</option></select></label>
+              <label>运行模式<select id="mode" name="mode"><option value="heating">仅供暖</option><option value="reversible">冷暖两用</option></select></label>
+              <label>设计制热负荷 Pdesignh<span class="unit-input"><input id="designLoad" name="designLoad" type="number" min="0" step="any" inputmode="decimal" placeholder="请输入"><span>kW</span></span></label>
+              <label>双价温度 Tbiv<span class="unit-input"><input id="tbiv" name="tbiv" type="number" step="any" inputmode="decimal" value="-6"><span>°C</span></span></label>
+              <label>运行下限 TOL<span class="unit-input"><input id="tol" name="tol" type="number" step="any" inputmode="decimal" value="-10"><span>°C</span></span></label>
+              <div class="field-readonly"><span>参考设计温度 Tdesignh</span><strong id="design-temperature">−10 °C</strong><small id="tol-note">E 点采用 max(TOL, Tdesignh)</small></div>
+            </div>
+            <div class="subsection"><h3>辅助热源</h3><div class="field-grid"><label>供热方式<select id="backup" name="backup"><option value="electric">电辅助热源 / COP = 1</option><option value="fuel">配套燃料辅助热源 / 第 7 章</option></select></label><label id="fuel-field" hidden>季节效率 ηs,fb<span class="unit-input"><input id="fuelEfficiency" name="fuelEfficiency" type="number" min="0" step="any" value="92"><span>%</span></span></label></div><p class="hint" id="backup-note">能力不足或低于 TOL 时，以电辅助热源补足。</p></div>
+          </section>
+          <section class="panel"><div class="section-heading"><div><h2>辅助模式功率</h2><p>输入整机实测功率；无功耗时填 0</p></div><span class="chip">W</span></div>
+            <div class="aux-grid"><label>温控关闭 PTO<input id="aux-to" type="number" min="0" step="any" value="0"><small id="hours-to"></small></label><label>待机 PSB<input id="aux-sb" type="number" min="0" step="any" value="0"><small id="hours-sb"></small></label><label>关机 POFF<input id="aux-off" type="number" min="0" step="any" value="0"><small id="hours-off"></small></label><label>曲轴箱加热 PCK<input id="aux-ck" type="number" min="0" step="any" value="0"><small id="hours-ck"></small></label></div>
+          </section>
+          <section class="panel energy-summary" id="energy-summary-panel" hidden><h2>年度供热与能耗</h2><div class="summary-grid" id="summary-grid"></div></section>
+        </div>
+        <div class="performance-column">
+        <section class="panel performance-panel"><div class="section-heading"><div><h2>测试点性能</h2><p>输入相应水温应用下的声明能力与 COPd</p></div><span class="chip" id="points-count">6 个测试点</span></div>
+          <p class="inline-note" id="point-note">目标负荷由 Pdesignh 自动计算。Cd 留空时采用标准默认值 0.9。</p>
+          <div class="table-scroll"><table id="points-table"><caption class="sr-only">制热性能输入表</caption><thead><tr><th scope="col">测试点</th><th scope="col">环温<br><small>°C</small></th><th scope="col">目标负荷<br><small>kW / 部分负荷率</small></th><th scope="col">声明能力<br><small>Pdh · kW</small></th><th scope="col">COPd<br><small>kW/kW</small></th><th scope="col">Cd<br><small>0～1</small></th></tr></thead><tbody id="points-body"></tbody></table></div>
+          <details class="point-help"><summary>测试点与计算口径说明</summary><p>E：空气源采用有效 TOL；水/盐水源和直接膨胀机组采用 Tdesignh。F：Tbiv。同温度测试点共用一组数据。</p><p>寒冷气候下，空气源有效 TOL &lt; −20°C 时增加 G 点（−15°C）。各点须采用同一水温应用与对应试验条件。</p><p id="control-note">仅当声明能力 > 110% 需求负荷时计算 CR 并按式（23）衰减；≤110% 时直接采用 COPd。</p><p>逐温度分段能力在需求负荷 ±10% 内，视为满足负荷，不计辅助补热；低于 TOL 时热泵不运行。</p></details>
+          <div class="calculation-box"><div><span>参考年度供热量 QH</span><strong id="qh-preview">— <small>kWh</small></strong></div><p id="qh-equation">Pdesignh × 2066 h</p></div>
+          <div id="form-error" class="error-message" role="alert" hidden></div>
+          <div class="primary-actions"><button type="submit" class="primary">计算季节能效</button><button type="button" id="reset">清空工况</button></div>
+          <div class="file-actions"><button id="save-json" type="button">保存工况 JSON</button><button id="import-json" type="button">导入工况 JSON</button><input id="json-file" type="file" accept=".json,application/json" hidden></div>
+        </section>
+      <figure class="panel chart-figure" id="temperature-chart-panel" hidden aria-labelledby="chart-heading">
+        <div class="chart-heading"><h3 id="chart-heading">逐温度供热能力与能效</h3><div class="chart-legend"><span class="legend-hp">热泵供热</span><span class="legend-aux" id="chart-aux-label">电辅补热</span><span class="legend-capacity">热泵能力</span><span class="legend-cop">COPbin · 右轴</span></div></div>
+        <div id="temperature-chart" class="temperature-chart"></div>
+        <div class="chart-inspect"><label for="temperature-index">查看温度</label><input id="temperature-index" type="range" min="0" max="25" step="1" value="0" aria-label="查看温度分段"><output id="chart-readout" for="temperature-index"></output></div>
+        <figcaption>堆叠面积总高度为需求负荷：热泵供热在下，辅助补热在上。能力在需求 ±10% 内按满足负荷处理。移动到图中或拖动滑块查看数值。</figcaption>
+      </figure>
+      <figure class="panel chart-figure" id="energy-chart-panel" hidden aria-labelledby="energy-chart-heading">
+        <div class="chart-heading"><h3 id="energy-chart-heading">逐温度供热量</h3><div class="chart-legend"><span class="legend-hp">热泵供热量</span><span class="legend-aux" id="energy-chart-aux-label">电辅补热量</span><span class="chip">分段小时加权 · kWh</span></div></div>
+        <div id="energy-chart" class="temperature-chart"></div>
+        <div class="chart-inspect"><label for="energy-temperature-index">查看温度</label><input id="energy-temperature-index" type="range" min="0" max="25" step="1" value="0" aria-label="查看供热量温度分段"><output id="energy-chart-readout" for="energy-temperature-index"></output></div>
+        <figcaption>每个温度的供热量 = 供热功率 × 分段小时数 hj。热泵供热量在下，辅助补热量在上；合计对应数据表的分段热量，未按年度 QH 归一化。两张图的温度查看同步联动。</figcaption>
+      </figure>
+        </div>
+      </div>
+    </form>
+    <section class="panel calculation-details" id="calculation-details" hidden>
+      <div class="section-heading"><div><h2>计算明细</h2><p id="detail-caption"></p></div><span class="chip">完整精度计算</span></div>
+
+
+      <details><summary>测试点修正结果</summary><div class="table-scroll"><table><thead><tr><th>测试点</th><th>环温 °C</th><th>目标 kW</th><th>采用能力 kW</th><th>CR（仅衰减）</th><th>Cd</th><th>COPbin</th><th>计算处理</th></tr></thead><tbody id="corrected-points"></tbody></table></div></details>
+      <details><summary>逐温度数据表 <span id="bin-count"></span></summary><p class="hint">±10% 匹配分段按需求供热、辅助量为 0；“能力”列保留插值声明值。分段能量用于加权，年度 QHE = QH / SCOPon + 辅助模式能耗。</p><div class="table-scroll"><table class="bin-table"><thead><tr><th>Tj °C</th><th>hj h</th><th>负荷 kW</th><th>能力 kW</th><th>热泵供热 kW</th><th>辅助供热 kW</th><th>COPbin</th><th>热量 kWh</th><th>热泵耗电 kWh</th><th>辅助电当量 kWh</th><th>供热判定</th></tr></thead><tbody id="bins-body"></tbody><tfoot id="bins-total"></tfoot></table></div></details>
+    </section>
+    <details class="panel methodology"><summary>计算依据、公式与适用范围</summary><div class="method-content"><p>依据 EN 14825:2022 第 6、7 章及附录 B，适用于额定制热量不超过 400 kW 的水系统热泵。本页接收相应试验条件下的性能数据，不计算试验水温或能效等级。</p><div class="formula-grid"><p><b>供暖负荷 · 式（20）</b><code>Ph(Tj) = Pdesignh × (16 − Tj) / (16 − Tdesignh)</code></p><p><b>水系统循环修正 · 式（23），仅声明能力 &gt; 110% 负荷时</b><code>COPbin = COPd × CR / (Cd × CR + 1 − Cd)</code></p><p><b>年度能耗 · 式（14）、（15）</b><code>QH = Pdesignh × HHE<br>QHE = QH / SCOPon + Σ(Hmode × Pmode)</code></p><p><b>季节能效 · 式（11）～（13）</b><code>SCOP = QH / QHE<br>ηs (%) = SCOP / 2.5 × 100 − 3 − F(2)</code></p></div><p>逐温度供热判定采用本项目确认的 ±10% 匹配口径：运行中的热泵能力在需求负荷 90%～110% 内时，供热量按需求负荷计，辅助补热为 0；低于 90% 时补足实际差额；低于 TOL 时全辅助供热。声明能力列仍显示原始插值结果。</p><p>SCOPon：分段热量合计除以分段能耗合计。电辅助能耗为辅助热量；燃料辅助能耗按 <code>辅助热量 / (ηs,fb × CC)</code> 折算，包括低于 TOL 的分段。燃料模式的 QHE 为电当量，页面另列实际耗电与燃料输入。</p><p>F(2)：水—水、盐水—水扣减 5 个百分点；室外空气—水、排风空气—水和直接膨胀—水为 0。F(1) 为 3 个百分点，CC 采用 2.5。变频/分级机组按 7.7.3 处理：±10% 匹配、两档输入功率插值，或已确认最小档的循环修正。D 点以上仅用 C、D 点外推；循环修正只在测试点声明能力严格超过负荷 110% 时触发，恰好 110% 及以下直接采用 COPd；未修正时明细 CR 显示“—”。循环修正不在每个分段重复执行。</p><p>燃料辅助选项适用于第 7 章所述配套辅助热源；采用第 8 章控制策略的混合机组须按其分开/组合测试方法另行评价。附录示例的辅助模式功率均设为 0，供算法核对；实际机组应填写实测值。</p><p>“附录 H 示例”用表 H.1 已舍入的声明能力、COPd 与 PCoff = 0.01 kW 按式（42）重算 Cd，保留后续中间精度；这不能恢复原始试验精度。附录 G.2 印刷结果与其合计存在差异。v1.1 逐温度采用本轮确认的 ±10% 满足负荷口径，不再逐格复刻附录中的小差额补热；历史核对与当前算例结果见 README。</p><p>校核原文：EN 14825:2022 第 7.2～7.8 节、附录 B/G/H；CC 可参见 <a href="https://eur-lex.europa.eu/eli/reg/2013/813" target="_blank" rel="noreferrer">欧盟 813/2013 规定</a>。所有输入及计算均在本机浏览器完成。</p></div></details>
+    <footer><span>热泵性能计算 / SCOP <span class="footer-version">v1.3</span></span><span>EN 14825:2022 · 水系统 · 本地计算</span></footer>
+    </section>
+    <section id="cooling-panel" role="tabpanel" aria-labelledby="cooling-tab" hidden>
+      <div class="page-heading"><h1>SEER 季节制冷能效</h1><div class="heading-actions"><button id="cool-example-demo" type="button">水系统演示</button><button id="cool-example-constant" type="button">恒定 EER 校核</button></div></div>
+      <section class="results" aria-label="制冷计算结果">
+        <article class="metric"><div class="metric-top"><h2>SEER<sub>on</sub></h2><span>运行模式</span></div><div class="metric-value" id="cool-result-seeron">—</div><p>按分段冷量与耗电加权</p></article>
+        <article class="metric"><div class="metric-top"><h2>SEER</h2><span>全季节</span></div><div class="metric-value" id="cool-result-seer">—</div><p>计入非运行模式耗电</p></article>
+        <article class="metric accent"><div class="metric-top"><h2>η<sub>s,c</sub></h2><span>季节制冷能效</span></div><div class="metric-value"><span id="cool-result-eta">—</span><small>%</small></div><p id="cool-eta-caption">SEER / 2.5 × 100 − F(1) − F(2)</p></article>
+        <article class="metric"><div class="metric-top"><h2>Q<sub>CE</sub></h2><span>年度制冷耗电</span></div><div class="metric-value"><span id="cool-result-qce">—</span><small>kWh</small></div><p>按参考年度冷量 QC 计算</p></article>
+      </section>
+      <div class="result-toolbar"><div id="cool-status" role="status" aria-live="polite">填写制冷工况后计算。供暖页输入会保留。</div><div class="result-actions"><button id="cool-export" type="button" disabled>导出 CSV</button><button id="cool-print" type="button" disabled>打印结果</button></div></div>
+      <form id="cool-form" novalidate><div class="work-area"><div class="input-column">
+        <section class="panel"><div class="section-heading"><div><h2>制冷工况</h2><p>水系统舒适性制冷 · 第 4、5 章</p></div><span class="chip">附录 D</span></div>
+          <div class="field-grid">
+            <label class="full">工况名称<input id="cool-name" type="text" maxlength="100" placeholder="例如：样机 A · 7°C 出水"></label>
+            <label>参考气候小时表<select id="cool-climate"><option value="average">平均气候 / Average</option><option value="warmer">温暖气候 / Warmer</option><option value="colder">寒冷气候 / Colder</option></select></label>
+            <label>机组类型<select id="cool-source"><option value="air">室外空气—水</option><option value="exhaust">排风空气—水</option><option value="water">水—水</option><option value="brine">盐水—水</option></select></label>
+            <label>容量调节<select id="cool-control"><option value="fixed">定频 / 固定容量</option><option value="variable">变频 / 分级容量</option></select></label>
+            <label>运行模式<select id="cool-mode"><option value="reversible">冷暖两用</option><option value="cooling">仅制冷</option></select></label>
+            <label>出水温应用<select id="cool-application"><option value="fixed">风机盘管 · 固定 7°C</option><option value="variable">风机盘管 · 变出水温</option><option value="floor">地板制冷 · 18°C</option></select></label>
+            <label>水侧应用<select id="cool-sourceApplication"><option value="ground">地耦合 / 地下水或盐水</option><option value="tower">冷却塔 / 水环路</option><option value="dry">干冷器</option></select></label>
+            <label>设计制冷负荷 Pdesignc<span class="unit-input"><input id="cool-designLoad" type="text" inputmode="decimal" placeholder="请输入"><span>kW</span></span></label>
+            <div class="field-readonly"><span>参考设计温度 Tdesignc</span><strong>35°C</strong><small>负荷基准温度 16°C</small></div>
+          </div>
+          <p class="hint">分段采用表 D.1 的 17～40°C 参考分段；气候选项切换 D.3/D.5 年度小时数。水侧应用仅对水/盐水源适用。</p>
+        </section>
+        <section class="panel"><div class="section-heading"><div><h2>辅助模式功率</h2><p>无功耗填 0；单位 W</p></div></div><div class="aux-grid">
+          <label>温控关闭 PTO<input id="cool-aux-to" type="text" inputmode="decimal" value="0"><small id="cool-hours-to"></small></label>
+          <label>待机 PSB<input id="cool-aux-sb" type="text" inputmode="decimal" value="0"><small id="cool-hours-sb"></small></label>
+          <label>关机 POFF<input id="cool-aux-off" type="text" inputmode="decimal" value="0"><small id="cool-hours-off"></small></label>
+          <label>曲轴箱加热 PCK<input id="cool-aux-ck" type="text" inputmode="decimal" value="0"><small id="cool-hours-ck"></small></label>
+        </div></section>
+        <section class="panel energy-summary" id="cool-summary" hidden><h2>年度冷量与耗电</h2><div class="summary-grid" id="cool-summary-grid"></div></section>
+      </div><div class="performance-column">
+        <section class="panel"><div class="section-heading"><div><h2>制冷测试点</h2><p>A/B/C/D 声明能力与 EERd</p></div><span class="chip">35 / 30 / 25 / 20°C</span></div>
+          <p class="inline-note">A 点能力按 Pdesignc 自动带入。Cd 留空采用水系统默认值 0.9；仅超过目标 110% 时循环修正。</p>
+          <div class="table-scroll"><table id="cool-points-table"><caption class="sr-only">制冷性能输入表</caption><thead><tr><th>测试点</th><th>环温<br><small>°C</small></th><th>目标负荷<br><small>kW / 部分负荷率</small></th><th>声明能力<br><small>Pdc · kW</small></th><th>EERd<br><small>kW/kW</small></th><th>Cd<br><small>0～1</small></th></tr></thead><tbody id="cool-points-body"></tbody></table></div>
+          <details class="point-help"><summary>测试点与计算口径说明</summary><p>负荷率 = (Tj − 16) / (35 − 16)，按完整精度计算。A 点 EERd 应对应设计负荷；B/C/D 声明能力小于目标 90% 时不能作为已满足负荷的数据。</p><p>沿用已确认的循环触发口径：声明能力严格超过负荷 110% 才计算 CR；变频/分级超差需提供两档跨负荷测试或确认最小档。水系统按式（10）修正 EERbin。</p><p>20°C 以下保持 D 点 EERbin，35°C 以上保持 A 点 EERbin；中间按相邻测试点插值。能力线按相邻点插值/外推，不另行添加电辅制冷。</p><p>表中出水温为相应应用的标准名义条件，实际试验水温、流量及固定容量启停修正须符合适用标准。“水系统演示”为构造数据。</p></details>
+          <div class="calculation-box"><div><span>参考年度冷量 QC</span><strong id="cool-qc-preview">—</strong></div><p id="cool-qc-equation">Pdesignc × 600 h</p></div>
+          <div class="error-message" id="cool-error" role="alert" hidden></div>
+          <div class="primary-actions"><button type="submit" class="primary">计算季节制冷能效</button><button type="button" id="cool-reset">清空制冷工况</button></div>
+          <div class="file-actions"><button type="button" id="cool-save">保存工况 JSON</button><button type="button" id="cool-import">导入工况 JSON</button><input id="cool-json-file" type="file" accept=".json,application/json" hidden></div>
+        </section>
+        <figure class="panel chart-figure" id="cool-power-panel" hidden aria-labelledby="cool-power-heading"><div class="chart-heading"><h3 id="cool-power-heading">逐温度制冷能力与能效</h3><div class="chart-legend"><span class="legend-hp">制冷负荷</span><span class="legend-capacity">声明能力</span><span class="legend-cop">EERbin · 右轴</span></div></div><div id="cool-power-chart" class="temperature-chart"></div><div class="chart-inspect"><label for="cool-temperature-index">查看温度</label><input id="cool-temperature-index" type="range" min="0" max="23" step="1" value="0" aria-label="查看制冷能力温度分段"><output id="cool-power-readout" for="cool-temperature-index"></output></div><figcaption>面积为参考制冷负荷（kW），虚线为声明能力，紫线为 EERbin；两个温度滑块同步。</figcaption></figure>
+        <figure class="panel chart-figure" id="cool-energy-panel" hidden aria-labelledby="cool-energy-heading"><div class="chart-heading"><h3 id="cool-energy-heading">逐温度参考冷量</h3><div class="chart-legend"><span class="legend-hp">参考冷量</span><span class="chip">分段小时加权 · kWh</span></div></div><div id="cool-energy-chart" class="temperature-chart"></div><div class="chart-inspect"><label for="cool-energy-index">查看温度</label><input id="cool-energy-index" type="range" min="0" max="23" step="1" value="0" aria-label="查看参考冷量温度分段"><output id="cool-energy-readout" for="cool-energy-index"></output></div><figcaption>冷量 = 制冷需求功率 × hj；分段耗电 = 冷量 / EERbin。此处为分段加权值，年度 QC/QCE 另按 HCE 归一化。</figcaption></figure>
+      </div></div></form>
+      <section class="panel calculation-details" id="cool-details" hidden><div class="section-heading"><div><h2>制冷计算明细</h2><p>全精度计算 · 24 个参考温度分段</p></div></div>
+        <details><summary>测试点修正结果</summary><div class="table-scroll"><table><thead><tr><th>点</th><th>环温 °C</th><th>目标 kW</th><th>能力 kW</th><th>EERd</th><th>CR（仅衰减）</th><th>Cd</th><th>EERbin</th><th>计算处理</th></tr></thead><tbody id="cool-corrected-points"></tbody></table></div></details>
+        <details><summary>逐温度数据表 · 24 段</summary><div class="table-scroll"><table><thead><tr><th>Tj °C</th><th>hj h</th><th>负荷 kW</th><th>能力 kW</th><th>EERbin</th><th>参考冷量 kWh</th><th>耗电 kWh</th></tr></thead><tbody id="cool-bins-body"></tbody><tfoot id="cool-bins-total"></tfoot></table></div></details>
+      </section>
+      <details class="panel methodology"><summary>制冷计算依据、公式与适用范围</summary><div class="method-content"><p>水系统舒适性制冷依据 EN 14825:2022 第 4、5 章及附录 D。当前制冷页支持空气/排风空气—水与水/盐水—水，其他机型和工艺制冷 SEPR 不在本页范围内。</p><div class="formula-grid"><p><b>负荷率 · 式（7）</b><code>Pc(Tj) = Pdesignc × (Tj − 16) / 19</code></p><p><b>循环修正 · 式（10）</b><code>EERbin = EERd × CR / (Cd × CR + 1 − Cd)</code></p><p><b>年度冷量与能耗 · 式（4）、（5）</b><code>QC = Pdesignc × HCE<br>QCE = QC / SEERon + Σ(Hmode × Pmode)</code></p><p><b>季节能效 · 式（1）、（3）、（6）</b><code>SEERon = Σ(hj × Pc) / Σ(hj × Pc / EERbin)<br>SEER = QC / QCE<br>ηs,c (%) = SEER / 2.5 × 100 − 3 − F(2)</code></p></div><p>F(2) 仅在水/盐水源且采用地耦合应用时取 5 个百分点；冷却塔、水环路及干冷器应用为 0。选定应用应与性能试验条件一致。制冷循环触发沿用本项目确认的 &gt;110% 口径；端点 EER 保持和分段小时数按标准制冷条款处理。</p><p>附录 D.1 只给出一组制冷分段，合计 2602 h；D.3/D.5 的 HCE、HTO、HSB、HCK 随气候小时表切换，仅制冷与冷暖两用使用同一套制冷小时数。“水系统演示”为构造数据，“恒定 EER 校核”用于解析公式验证，不代表设备实测性能。</p></div></details>
+      <footer><span>热泵性能计算 / SEER <span class="footer-version">v1.3</span></span><span>EN 14825:2022 · 水系统 · 本地计算</span></footer>
+    </section>
+  </main>
+  <noscript>请启用 JavaScript 以使用计算工具。</noscript>
+</body>
+</html>
