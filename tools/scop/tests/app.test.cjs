@@ -11,7 +11,7 @@ const Charts=require('../charts.js');
 const dir=path.resolve(__dirname,'..');
 const html=fs.readFileSync(path.join(dir,'index.html'),'utf8');
 const script=fs.readFileSync(path.join(dir,'app.js'),'utf8');
-function harness(dual=false){
+function harness(dual=false,historyApi=null){
   const elements={}, downloads=[], events={}; let confirm=true, printOpen=[];
   class Element{
     constructor(tag='div'){this.tagName=tag;this.value='';this.hidden=false;this.disabled=false;this.dataset={};this.attrs={};this.handlers={};this.generated=[];this.textContent='';this.open=false;this.files=[];
@@ -51,6 +51,7 @@ function harness(dual=false){
   class FakeURL{static createObjectURL(blob){const key='blob:'+blobs.size;blobs.set(key,blob);return key;}static revokeObjectURL(key){blobs.delete(key);}}
   const document={body,getElementById:id=>elements[id]||null,querySelectorAll:()=>Object.values(elements).filter(e=>e.attrs['aria-invalid']==='true'),createElement:tag=>new Element(tag)};
   const window={SCOPCalculator:C,SEERCalculator:Cooling,SCOPCharts:Charts,confirm:()=>confirm,addEventListener:(k,f)=>(events[k]||=[]).push(f),print:()=>{for(const f of events.beforeprint||[])f();printOpen=details.map(d=>d.open);for(const f of events.afterprint||[])f();}};
+  if(historyApi)window.EN14825History=historyApi;
   const context=vm.createContext({window,document,Blob,URL:FakeURL,setTimeout:()=>0});
   vm.runInContext(script,context,{filename:'app.js'});
   if(dual)for(const name of ['seer-app.js','tabs.js'])vm.runInContext(fs.readFileSync(path.join(dir,name),'utf8'),context,{filename:name});
@@ -66,6 +67,21 @@ test('app loads blank, runs G/H examples and invalidates changed results',async(
   await h.change('aux-ck',10);assert.equal(h.e['export-csv'].disabled,true);assert.equal(h.e['calculation-details'].hidden,true);
   await h.submit();assert.equal(h.e['result-qhe'].textContent,'6,609.9');
   await h.e['example-h'].click();assert.equal(h.e['result-scopon'].textContent,'3.845');assert.equal(h.e.tol.disabled,true);
+});
+
+test('successful SCOP and SEER calculations save separate snapshots; restoring does not append duplicates',async()=>{
+  const scopes={};
+  const historyApi={mount(options){const state=scopes[options.scope]={options,saved:[],cleared:0};return{save(data){state.saved.push(JSON.parse(JSON.stringify(data)));},touch(){},clearCurrent(){state.cleared++;}};}};
+  const h=harness(true,historyApi);
+  await h.e['example-g'].click();await h.e['example-h'].click();
+  await h.e['cool-example-demo'].click();await h.e['cool-example-constant'].click();
+  assert.equal(scopes['scop-heating'].saved.length,2);assert.equal(scopes['scop-cooling'].saved.length,2);
+  await h.change('point-C-cop',0);await h.submit();assert.equal(scopes['scop-heating'].saved.length,2);
+  scopes['scop-heating'].options.restore(scopes['scop-heating'].saved[0]);
+  assert.equal(h.e.designLoad.value,'11.46');assert.equal(h.e['result-scop'].textContent,'3.603');assert.equal(h.e['export-csv'].disabled,false);
+  scopes['scop-cooling'].options.restore(scopes['scop-cooling'].saved[0]);
+  assert.equal(h.e['cool-result-seer'].textContent,'4.488');assert.equal(scopes['scop-cooling'].saved.length,2);
+  await h.e.reset.click();assert.equal(scopes['scop-heating'].cleared,1);assert.equal(scopes['scop-heating'].saved.length,2);
 });
 test('CSV and JSON serialization contain current full-precision results and can round trip',async()=>{
   const h=harness();await h.e['example-g'].click();

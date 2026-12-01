@@ -6,9 +6,12 @@
   <meta name="description" content="离线计算水系统热泵 SCOPon、SCOP、SEERon、SEER、季节能效与年度供暖/制冷能耗。依据 EN 14825:2022，供暖和制冷分 Tab 录入。">
   <title>SCOP · 季节供暖能效计算</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../shared/history.css">
   <script defer src="calculator.js"></script>
   <script defer src="charts.js"></script>
   <script defer src="seer-calculator.js"></script>
+  <script src="../shared/history-store.js" defer></script>
+  <script src="../shared/history-ui.js" defer></script>
   <script defer src="app.js"></script>
   <script defer src="seer-app.js"></script>
   <script defer src="tabs.js"></script>
@@ -72,6 +75,7 @@
         </div>
       </div>
     </form>
+    <section class="calc-history-region" id="heating-history" aria-label="供暖历史计算"></section>
     <section class="panel calculation-details" id="calculation-details" hidden>
       <div class="section-heading"><div><h2>计算明细</h2><p id="detail-caption"></p></div><span class="chip">完整精度计算</span></div>
 
@@ -126,6 +130,7 @@
         <figure class="panel chart-figure" id="cool-power-panel" hidden aria-labelledby="cool-power-heading"><div class="chart-heading"><h3 id="cool-power-heading">逐温度制冷能力与能效</h3><div class="chart-legend"><span class="legend-hp">制冷负荷</span><span class="legend-capacity">声明能力</span><span class="legend-cop">EERbin · 右轴</span></div></div><div id="cool-power-chart" class="temperature-chart"></div><div class="chart-inspect"><label for="cool-temperature-index">查看温度</label><input id="cool-temperature-index" type="range" min="0" max="23" step="1" value="0" aria-label="查看制冷能力温度分段"><output id="cool-power-readout" for="cool-temperature-index"></output></div><figcaption>面积为参考制冷负荷（kW），虚线为声明能力，紫线为 EERbin；两个温度滑块同步。</figcaption></figure>
         <figure class="panel chart-figure" id="cool-energy-panel" hidden aria-labelledby="cool-energy-heading"><div class="chart-heading"><h3 id="cool-energy-heading">逐温度参考冷量</h3><div class="chart-legend"><span class="legend-hp">参考冷量</span><span class="chip">分段小时加权 · kWh</span></div></div><div id="cool-energy-chart" class="temperature-chart"></div><div class="chart-inspect"><label for="cool-energy-index">查看温度</label><input id="cool-energy-index" type="range" min="0" max="23" step="1" value="0" aria-label="查看参考冷量温度分段"><output id="cool-energy-readout" for="cool-energy-index"></output></div><figcaption>冷量 = 制冷需求功率 × hj；分段耗电 = 冷量 / EERbin。此处为分段加权值，年度 QC/QCE 另按 HCE 归一化。</figcaption></figure>
       </div></div></form>
+      <section class="calc-history-region" id="cooling-history" aria-label="制冷历史计算"></section>
       <section class="panel calculation-details" id="cool-details" hidden><div class="section-heading"><div><h2>制冷计算明细</h2><p>全精度计算 · 24 个参考温度分段</p></div></div>
         <details><summary>测试点修正结果</summary><div class="table-scroll"><table><thead><tr><th>点</th><th>环温 °C</th><th>目标 kW</th><th>能力 kW</th><th>EERd</th><th>CR（仅衰减）</th><th>Cd</th><th>EERbin</th><th>计算处理</th></tr></thead><tbody id="cool-corrected-points"></tbody></table></div></details>
         <details><summary>逐温度数据表 · 24 段</summary><div class="table-scroll"><table><thead><tr><th>Tj °C</th><th>hj h</th><th>负荷 kW</th><th>能力 kW</th><th>EERbin</th><th>参考冷量 kWh</th><th>耗电 kWh</th></tr></thead><tbody id="cool-bins-body"></tbody><tfoot id="cool-bins-total"></tfoot></table></div></details>

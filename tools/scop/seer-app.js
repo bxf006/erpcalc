@@ -4,6 +4,7 @@
   const fields=['name','climate','source','control','mode','application','sourceApplication','designLoad'];
   const sliders=['cool-temperature-index','cool-energy-index'];
   let pointData={},lastInput=null,lastResult=null,fresh=false,geometry=null;
+  let history=null;
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(v,d=3)=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
   function collect(){for(const def of C.POINTS){const p={};for(const k of ['capacity','eer','cd','method','capacity2','eer2']){const el=$('cool-point-'+def.id+'-'+k);if(el)p[k]=el.value;else if(pointData[def.id]?.[k]!==undefined)p[k]=pointData[def.id][k];}pointData[def.id]=p;}}
@@ -51,13 +52,13 @@
     for(const id of ['cool-details','cool-summary','cool-power-panel','cool-energy-panel'])$(id).hidden=false;
     root.classList.remove('stale');root.classList.add('success');fresh=true;$('cool-export').disabled=false;$('cool-print').disabled=false;
   }
-  function run(){clearError();try{const data=input(),r=C.calculate(data);lastInput=data;lastResult=r;render(r,data);}catch(e){stale();error(e);}}
+  function run(){clearError();try{const data=input(),r=C.calculate(data);lastInput=data;lastResult=r;render(r,data);if(history)history.save({input:data,result:r,calculatorVersion:C.VERSION},{name:data.name,mode:'制冷 SEER',result:'SEER '+fmt(r.seer)+' · ηs,c '+fmt(r.eta,1)+'%'});}catch(e){stale();error(e);}}
   function download(text,extension,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download='SEER-'+($('cool-name').value||'工况').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,80)+'.'+extension;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   $('cool-form').addEventListener('submit',e=>{e.preventDefault();run();});
   $('cool-form').addEventListener('input',e=>{if(sliders.includes(e.target.id))return;clearError();stale();sync();});
   $('cool-form').addEventListener('change',e=>{if(sliders.includes(e.target.id))return;collect();stale();if(['cool-control','cool-application'].includes(e.target.id)||e.target.dataset.seerMethod)renderPoints();sync();});
   for(const kind of ['demo','constant'])$('cool-example-'+kind).addEventListener('click',()=>{clearError();stale();apply(C.example(kind));run();});
-  $('cool-reset').addEventListener('click',()=>{if(!window.confirm('清空制冷工况与结果？供暖页数据会保留。'))return;clearError();stale();lastInput=null;lastResult=null;geometry=null;root.classList.remove('stale','success');const blank=C.example();blank.name='';blank.designLoad='';blank.points={};blank.aux={to:0,sb:0,off:0,ck:0};apply(blank);for(const id of ['seeron','seer','eta','qce'])$('cool-result-'+id).textContent='—';$('cool-status').textContent='已清空制冷工况。';});
+  $('cool-reset').addEventListener('click',()=>{if(!window.confirm('清空制冷工况与结果？供暖页数据会保留。'))return;if(history)history.clearCurrent();clearError();stale();lastInput=null;lastResult=null;geometry=null;root.classList.remove('stale','success');const blank=C.example();blank.name='';blank.designLoad='';blank.points={};blank.aux={to:0,sb:0,off:0,ck:0};apply(blank);for(const id of ['seeron','seer','eta','qce'])$('cool-result-'+id).textContent='—';$('cool-status').textContent='已清空制冷工况。';});
   $('cool-export').addEventListener('click',()=>{if(fresh)download(C.toCSV(lastInput,lastResult),'csv','text/csv;charset=utf-8');});
   $('cool-save').addEventListener('click',()=>download(JSON.stringify({format:'en14825-seer-case',schema:1,calculatorVersion:C.VERSION,input:input()},null,2),'json','application/json;charset=utf-8'));
   $('cool-import').addEventListener('click',()=>$('cool-json-file').click());
@@ -71,11 +72,15 @@
       if(!Object.hasOwn(C.HOURS,clean.climate)||!Object.hasOwn(C.SOURCES,clean.source)||!Object.hasOwn(C.APPLICATIONS,clean.application)||!['fixed','variable'].includes(clean.control)||!['cooling','reversible'].includes(clean.mode)||!['ground','tower','dry'].includes(clean.sourceApplication))throw new Error('制冷工况设置无效。');clean.name=String(clean.name).slice(0,100);
       for(const k of ['to','sb','off','ck']){if(!scalar(raw.aux?.[k]))throw new Error('辅助功率无效。');clean.aux[k]=raw.aux[k];}
       for(const def of C.POINTS){const p=raw.points?.[def.id];if(p===undefined)continue;if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('测试点数据无效。');clean.points[def.id]={};for(const k of ['capacity','eer','cd','method','capacity2','eer2'])if(p[k]!==undefined){if(!scalar(p[k]))throw new Error('测试点数值无效。');clean.points[def.id][k]=p[k];}}
-      clearError();stale();apply(clean);$('cool-status').textContent='制冷工况已导入，请核对后计算。';
+      if(history)history.touch();clearError();stale();apply(clean);$('cool-status').textContent='制冷工况已导入，请核对后计算。';
     }catch(e){error(e);}$('cool-json-file').value='';
   });
   let printStates=[];window.addEventListener('beforeprint',()=>{printStates=Array.from($('cool-details').querySelectorAll('details')).map(el=>[el,el.open]);for(const[el]of printStates)el.open=true;});window.addEventListener('afterprint',()=>{for(const[el,open]of printStates)el.open=open;});$('cool-print').addEventListener('click',()=>{if(fresh)window.print();});
   for(const id of sliders)$(id).addEventListener('input',()=>show($(id).value));
   for(const [host,svg]of [['cool-power-chart','seer-temperature-svg'],['cool-energy-chart','seer-energy-svg']])$(host).addEventListener('pointermove',e=>{if(!fresh||!geometry)return;const rect=$(svg).getBoundingClientRect();if(rect.width)show(((e.clientX-rect.left)/rect.width*Charts.WIDTH-Charts.PLOT.left)/(Charts.PLOT.right-Charts.PLOT.left)*(lastResult.bins.length-1));});
   renderPoints();
+  if(window.EN14825History)history=window.EN14825History.mount({
+    scope:'scop-cooling',host:'cooling-history',forms:['cool-form'],
+    restore(data){const result=C.calculate(data.input);clearError();apply(data.input);lastInput=data.input;lastResult=result;render(result,lastInput);}
+  });
 })();

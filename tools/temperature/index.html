@@ -8,7 +8,10 @@
   <title>制热出水温修正 · EN 14825</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232454d8'/%3E%3Cpath d='M32 12C27 22 18 31 18 40a14 14 0 0 0 28 0c0-9-9-18-14-28Z' fill='white'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../shared/history.css">
   <script src="calculator.js" defer></script>
+  <script src="../shared/history-store.js" defer></script>
+  <script src="../shared/history-ui.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -73,10 +76,11 @@
       </section>
     </div>
   </form>
+  <section class="calc-history-region" id="temperature-history" aria-label="温度修正历史计算"></section>
   <section class="card history-card" aria-label="迭代记录">
     <div class="section-heading"><h2>记录 <span id="historyCount">0 轮</span></h2><div class="history-actions"><button id="exportCsv" class="button secondary" type="button" disabled>导出 CSV</button><button id="printReport" class="button secondary" type="button" disabled>打印</button></div></div>
     <div class="table-scroll"><table><caption class="sr-only">逐轮实测数据与修正结果</caption><thead><tr><th scope="col">轮次</th><th scope="col">能力 kW</th><th scope="col">进水 °C</th><th scope="col">出水 °C</th><th scope="col">CR</th><th scope="col">平均出水 °C</th><th scope="col">偏差 K</th><th scope="col">下轮出水 °C</th><th scope="col">判定</th></tr></thead><tbody id="historyBody"><tr class="empty-row"><td colspan="9">暂无记录</td></tr></tbody></table></div>
-    <div class="history-footer"><span id="historyContext">输入环温和 Pdesignh，自动计算目标负荷。</span><span>关闭前请导出。</span></div>
+    <div class="history-footer"><span id="historyContext">输入环温和 Pdesignh，自动计算目标负荷。</span><span>每次成功计算自动保存到本机。</span></div>
   </section>
   <details class="method-panel"><summary>公式与标准负荷率</summary><div class="method-body">
     <p>pl = (T<sub>j</sub> − 16) / (T<sub>designh</sub> − 16)；Q<sub>load</sub> = Pdesignh × pl（公式 20）。标准工况与自定义环温均按公式计算，显示舍入不影响结果。</p>
@@ -87,7 +91,7 @@
     <p>适用于变出水温、需启停的制热工况。最小档位能力超过目标负荷 110% 时执行修正。ε 由 config.json 设置，初值 0.3 K；其他试验条件按标准执行。</p>
   </div></details>
 </main>
-<dialog id="configDialog" aria-labelledby="configTitle"><div class="dialog-heading"><h2 id="configTitle">配置</h2><button id="closeConfig" class="icon-button" type="button" aria-label="关闭配置">×</button></div><div class="dialog-body"><dl class="config-summary"><div><dt>收敛偏差</dt><dd id="dialogTolerance">未加载</dd></div><div><dt>来源</dt><dd id="configSource">—</dd></div></dl><p>网页自动加载同目录 config.json；修改 <code>convergenceToleranceK</code> 后刷新或重载。切换配置会新建工况，请先导出记录。</p><p id="fileModeHelp" hidden>直接打开本地 HTML 时受浏览器限制，可手动导入；部署到 GitHub Pages 后无需导入。</p><div class="dialog-actions"><button id="reloadConfig" class="button primary" type="button">重载配置</button><button id="chooseConfig" class="button secondary" type="button" hidden>导入本地配置</button></div><p id="configMessage" role="status"></p></div></dialog>
+<dialog id="configDialog" aria-labelledby="configTitle"><div class="dialog-heading"><h2 id="configTitle">配置</h2><button id="closeConfig" class="icon-button" type="button" aria-label="关闭配置">×</button></div><div class="dialog-body"><dl class="config-summary"><div><dt>收敛偏差</dt><dd id="dialogTolerance">未加载</dd></div><div><dt>来源</dt><dd id="configSource">—</dd></div></dl><p>网页自动加载同目录 config.json；修改 <code>convergenceToleranceK</code> 后刷新或重载。切换配置会新建工况，请先导出记录。</p><p id="fileModeHelp" hidden>直接打开本地 HTML 时，可手动导入配置；已有历史计算时会恢复其配置。</p><div class="dialog-actions"><button id="reloadConfig" class="button primary" type="button">重载配置</button><button id="chooseConfig" class="button secondary" type="button" hidden>导入本地配置</button></div><p id="configMessage" role="status"></p></div></dialog>
 <input id="configFile" class="sr-only" type="file" accept=".json,application/json" tabindex="-1" aria-label="选择 JSON 配置文件">
 <noscript><p class="notice error-notice">请启用 JavaScript。</p></noscript>
 </body>

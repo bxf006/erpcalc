@@ -57,7 +57,7 @@ class Element {
   getBoundingClientRect() { return { left: 0, top: 0, right: 500, bottom: 500 }; }
 }
 
-async function createHarness(protocol = "file:", fetchConfig = configuration, fetchStatus = 200) {
+async function createHarness(protocol = "file:", fetchConfig = configuration, fetchStatus = 200, historyApi = null) {
   const elements = {};
   for (const match of html.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="([^"]+)"[^>]*)>/gi)) {
     const [, tag, attrs, id] = match;
@@ -109,6 +109,7 @@ async function createHarness(protocol = "file:", fetchConfig = configuration, fe
     confirm: () => confirmValue,
     print: () => { printCount += 1; }
   };
+  if (historyApi) window.EN14825History = historyApi;
   const sandbox = vm.createContext({ window, document, location: { protocol }, URL: TestURL, Blob, console, setTimeout() {}, fetch: async (url, options) => {
     fetchCount += 1;
     fetchRequests.push({ url: String(url), options });
@@ -150,6 +151,23 @@ test("file mode requires explicit valid config; it never fetches local files or 
   assert.equal(h.elements.loadExample.disabled, false);
   assert.equal(h.elements.toleranceValue.textContent, "收敛偏差 ε = 0.3 K");
   assert.equal(h.elements.configSource.textContent, "手动选择：config.json");
+});
+
+test("history restores an earlier round, its configuration and further iteration without duplicating records", async () => {
+  const snapshots = []; let options, clears = 0;
+  const historyApi = { mount(value) { options = value; return { save(data) { snapshots.push(JSON.parse(JSON.stringify(data))); }, touch() {}, clearCurrent() { clears++; } }; } };
+  const h = await createHarness("https:", configuration, 200, historyApi);
+  assert.equal(clears, 0, 'initial automatic config must not clear saved history');
+  await h.elements.loadExample.click();
+  assert.equal(snapshots.length, 2); assert.equal(snapshots[0].records.length, 1);
+  options.restore(snapshots[0]);
+  assert.equal(h.elements.outletC.value, '30'); assert.equal(h.elements.historyCount.textContent, '1 轮');
+  assert.equal(h.elements.primaryResultValue.textContent, '37.14'); assert.equal(h.elements.nextRound.hidden, false);
+  await h.elements.nextRound.click();
+  await h.fill({ capacityKw: 54, inletC: 29.14, outletC: 37.14 }); await h.submit();
+  assert.equal(snapshots.length, 3); assert.equal(snapshots[2].records.length, 2);
+  assert.equal(h.elements.primaryResultValue.textContent, '37.14'); assert.equal(h.elements.resultStatus.textContent, '温度已收敛');
+  await h.fill({ capacityKw: 0 }); await h.submit(); assert.equal(snapshots.length, 3);
 });
 
 test("existing static hosting loads JSON automatically without a backend", async () => {

@@ -6,6 +6,7 @@
   const root = $('heating-panel');
   const settings = ['name','climate','source','control','mode','designLoad','tbiv','tol','backup','fuelEfficiency'];
   let pointData = {}, definitions = [], lastInput = null, lastResult = null, fresh = false, chartGeometry = null;
+  let history = null;
   const chartControls = ['temperature-index', 'energy-temperature-index'];
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const fmt = (v, digits = 2) => v === null || v === undefined || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -153,6 +154,7 @@
     try {
       const input = getInput(), result = C.calculate(input);
       lastInput = input; lastResult = result; renderResult(input, result);
+      if (history) history.save({ input, result, calculatorVersion: C.VERSION }, { name: input.name, mode: '供暖 SCOP', result: 'SCOP ' + fmt(result.scop, 3) + ' · ηs ' + fmt(result.eta, 1) + '%' });
     } catch (error) { markStale(); showError(error); }
   }
   function download(content, filename, type) {
@@ -184,6 +186,7 @@
   for (const key of ['g','h']) $('example-' + key).addEventListener('click', () => { clearError(); markStale(); applyInput(C.example(key)); run(); });
   $('reset').addEventListener('click', () => {
     if (!window.confirm('清空当前工况和计算结果？需要保留时请先保存工况 JSON。')) return;
+    if (history) history.clearCurrent();
     clearError(); lastInput = null; lastResult = null; fresh = false;
     root.classList.remove('success','stale');
     applyInput({ name:'',climate:'average',source:'air',control:'fixed',mode:'heating',designLoad:'',tbiv:-6,tol:-10,backup:'electric',fuelEfficiency:92,aux:{to:0,sb:0,off:0,ck:0},points:{} });
@@ -220,6 +223,7 @@
         }
       }
       C.getPointDefinitions(clean);
+      if (history) history.touch();
       clearError(); markStale(); applyInput(clean);
       $('result-status').textContent = '工况已导入。请核对输入后重新计算。';
     } catch (error) { showError(error); }
@@ -243,4 +247,12 @@
     });
   }
   renderPoints(); syncLabels();
+  if (window.EN14825History) history = window.EN14825History.mount({
+    scope: 'scop-heating', host: 'heating-history', forms: ['calculator-form'],
+    restore(data) {
+      const result = C.calculate(data.input);
+      clearError(); applyInput(data.input);
+      lastInput = data.input; lastResult = result; renderResult(lastInput, result);
+    }
+  });
 })();

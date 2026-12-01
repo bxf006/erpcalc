@@ -20,6 +20,7 @@
   let activeRound = 1;
   let demo = false;
   let configLoading = false;
+  let history = null;
 
   function format(value, kind = "temperature") {
     if (value === null || value === undefined) return "—";
@@ -167,9 +168,10 @@
     }
   }
 
-  function setConfig(candidate, source) {
+  function setConfig(candidate, source, restoring = false) {
     const validated = engine.validateConfig(candidate);
-    if (config && !confirmReset("切换配置将清空当前工况和试验记录，请先导出。是否继续？")) return false;
+    if (!restoring && config && !confirmReset("切换配置将清空当前工况和试验记录，请先导出。是否继续？")) return false;
+    if (history && !restoring && config) history.clearCurrent();
     config = validated;
     configSource = source;
     resetCase();
@@ -298,6 +300,7 @@
         updateLock();
       }
       renderResult(result, measurement, context, currentRecorded);
+      saveLocalHistory(context, measurement, result, activeRound, currentRecorded);
     } catch (error) {
       clearResult();
       showError(error);
@@ -397,6 +400,7 @@
     ]) {
       const result = engine.calculate(context, measurement, config.convergenceToleranceK);
       records.push(createRecord(context, measurement, result));
+      saveLocalHistory(context, measurement, result, records.length, true);
     }
     const last = records[records.length - 1];
     for (const id of measurementIds) $(id).value = last.measurement[id];
@@ -463,6 +467,7 @@
   $("newCase").addEventListener("click", () => {
     if (!confirmReset("新建工况将清空当前工况和试验记录，请先导出。是否继续？")) return;
     resetCase();
+    if (history) history.clearCurrent();
     $("ambientC").focus();
   });
   $("exportCsv").addEventListener("click", exportCsv);
@@ -502,5 +507,33 @@
   updateMode();
   syncTestPoint("initial");
   updateHeatingLoad();
-  loadConfig();
+  const configReady = loadConfig();
+  if (window.EN14825History) history = window.EN14825History.mount({
+    scope: "temperature", host: "temperature-history", forms: ["testForm"], beforeRestore: configReady,
+    restore(data) {
+      const restoredConfig = engine.validateConfig(data.config);
+      const result = engine.calculate(data.context, data.measurement, restoredConfig.convergenceToleranceK);
+      const restoredRecords = data.records.map((row) => ({ ...row, result: engine.calculate(row.context, row.measurement, engine.validateConfig(row.config).convergenceToleranceK) }));
+      setConfig(restoredConfig, "历史记录配置：" + String(data.configSource || "config.json").replace(/^历史记录配置：/, ""), true);
+      for (const id of contextIds) {
+        if (id === "minimumStepConfirmed") $(id).checked = data.context[id] === true;
+        else $(id).value = data.context[id] ?? "";
+      }
+      for (const id of measurementIds) $(id).value = data.measurement[id];
+      records = restoredRecords; activeRound = data.activeRound;
+      currentRecorded = data.currentRecorded === true; demo = data.demo === true;
+      $("demoNotice").hidden = !demo;
+      syncTestPoint("history"); updateMode(); updateHeatingLoad(); updateLock(); renderHistory();
+      renderResult(result, data.measurement, readContext(), currentRecorded);
+    }
+  });
+
+  function saveLocalHistory(context, measurement, result, round, recorded) {
+    if (!history) return;
+    history.save({ context, measurement, result, records, config, configSource, demo, activeRound: round, currentRecorded: recorded }, {
+      name: context.climateLabel + " · " + (context.testPoint === "custom" ? "自定义" : context.testPoint) + " · Pdesignh " + context.pdesignhKw + " kW",
+      mode: "温度修正 · 第 " + round + " 轮",
+      result: statusLabels[result.status] + " · 出水 " + format(result.status === "converged" ? result.finalOutletC : result.nextOutletC) + " °C"
+    });
+  }
 })();

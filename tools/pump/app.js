@@ -17,6 +17,7 @@
   let loading = true;
   let currentResult = null;
   let currentInput = null;
+  let history = null;
   let dirty = false;
   let printStates = [];
   const format = (value, decimals = 4) => value === null || value === undefined ? "—" : value.toLocaleString("zh-CN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
@@ -203,6 +204,7 @@
       $("demoNotice").hidden = !demo;
       const record = { schemaVersion: 1, calculatorVersion: "1.2", operation: activeOperation, savedAt: new Date().toISOString(), input, result, demo };
       persist(activeOperation, () => store.saveCase(record), "saved", "本地保存失败，本次结果尚未保存");
+      if (history) history.save(record, { name: input.caseName, mode: engine.OPERATIONS[activeOperation].label, result: result.ratioLabel + " " + format(result.efficiencyRatio) + " · " + format(result.capacityKw, 3) + " kW" });
     } catch (error) { markDirty(); showError(error); }
   }
   function download(data, name, type) {
@@ -324,5 +326,18 @@
   window.addEventListener("beforeprint", () => { printStates = [...document.querySelectorAll("details")].map((el) => [el, el.open]); printStates.forEach(([el]) => { el.open = true; }); });
   window.addEventListener("afterprint", () => { printStates.forEach(([el, open]) => { el.open = open; }); printStates = []; });
   sync();
-  restoreLocal();
+  const initialRestore = restoreLocal();
+  if (window.EN14825History) history = window.EN14825History.mount({
+    scope: "pump", host: "pump-history", forms: ["form"], autoRestore: false, beforeRestore: initialRestore,
+    async restore(record) {
+      await initialRestore;
+      const input = validateStoredInput(record.input);
+      const result = engine.calculate(input);
+      switchOperation(input.operation); reset(); applyInput(input);
+      currentInput = input; currentResult = result; dirty = false;
+      render(input, result); text("status", "已恢复"); $("demoNotice").hidden = !record.demo;
+      const latest = { ...record, input, result, operation: activeOperation };
+      persist(activeOperation, () => store.saveCase(latest), "restored", "恢复成功，但当前工况的本地保存失败");
+    }
+  });
 })();

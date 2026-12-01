@@ -1,0 +1,18 @@
+.calc-history-region { margin: 12px 0; min-width: 0; }
+.calc-history-status { margin: 0 0 7px; color: #52716d; font-size: .8125rem; line-height: 1.6; }
+.calc-history-status.is-error { color: #ac3e35; }
+.calc-history { padding: 12px 14px; border: 1px solid #d6e1eb; border-radius: 10px; background: #fff; }
+.calc-history > summary { cursor: pointer; font-size: .9375rem; font-weight: 600; color: #294c68; }
+.calc-history > summary:focus-visible, .calc-history button:focus-visible { outline: 3px solid #8cb4ee; outline-offset: 2px; }
+.calc-history-count { margin-left: 8px; font-size: .8125rem; font-weight: 400; color: #637f94; }
+.calc-history-hint { margin: 12px 0 8px; color: #657b8f; font-size: .8125rem; }
+.calc-history-scroll { max-height: 380px; overflow: auto; }
+.calc-history table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.calc-history th, .calc-history td { padding: 9px 10px; border-bottom: 1px solid #e4ebf2; text-align: left; white-space: nowrap; font-weight: 400; }
+.calc-history th { position: sticky; top: 0; z-index: 1; background: #f2f6fa; color: #5e7588; }
+.calc-history tbody tr { cursor: pointer; }
+.calc-history tbody tr:hover, .calc-history tr.is-current { background: #edf4ff; }
+.calc-history .calc-history-restore { padding: 2px 0; border: 0; background: transparent; color: #1e5bb5; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.calc-history .calc-history-more { display: block; margin: 12px auto 0; padding: 7px 14px; border: 1px solid #cbd9e9; border-radius: 7px; background: #f7faff; color: #1e5bb5; font-size: .875rem; cursor: pointer; }
+.calc-history [hidden] { display: none !important; }
+@media print { .calc-history-region { display: none !important; } }
