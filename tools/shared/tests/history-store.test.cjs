@@ -26,7 +26,7 @@ function fixture() {
               abort() { aborted = true; },
               objectStore(key) {
                 function enqueue(kind, data) { const req = {}; operations.push({ key, kind, data: structuredClone(data), req }); return req; }
-                return { put: (data) => enqueue("put", data), get: (id) => enqueue("get", id), getAll: () => enqueue("all") };
+                return { put: (data) => enqueue("put", data), get: (id) => enqueue("get", id), getAll: () => enqueue("all"), delete: (id) => enqueue("delete", id) };
               }
             };
             state.tail = state.tail.then(async () => {
@@ -35,6 +35,7 @@ function fixture() {
               for (const { key, kind, data, req } of operations) {
                 const store = staged.get(key);
                 if (kind === "put") store.rows.set(data[store.keyPath], data);
+                else if (kind === "delete") store.rows.delete(data);
                 else req.result = structuredClone(kind === "all" ? [...store.rows.values()] : store.rows.get(data));
                 req.onsuccess?.({ target: req });
               }
@@ -109,4 +110,38 @@ test("saving resolves only after commit and missing, blocked or timed-out databa
   await assert.rejects(createStore(null).load("pump"), /IndexedDB/);
   await assert.rejects(createStore({ open() { const req = {}; setImmediate(() => req.onblocked()); return req; } }).load("pump"), /占用/);
   await assert.rejects(createStore({ open() { return {}; } }, 25).load("pump"), /超时/);
+});
+
+test("deleting a selected record persists across reopen and clears only its own selection", async () => {
+  const f = fixture(), store = createStore(f.indexedDB);
+  const old = await store.append("scop-heating", { load: 10 }, summary);
+  const selected = await store.append("scop-heating", { load: 12 }, summary);
+  const cooling = await store.append("scop-cooling", { load: 15 }, summary);
+  assert.equal(await store.remove("scop-heating", selected.id), true);
+  const reopened = createStore(f.indexedDB), heating = await reopened.load("scop-heating");
+  assert.deepEqual(heating.records.map((row) => row.id), [old.id]);
+  assert.equal(heating.activeId, null);
+  assert.equal((await reopened.load("scop-cooling")).activeId, cooling.id);
+  await store.remove("scop-heating", old.id);
+  assert.deepEqual(await reopened.load("scop-heating"), { records: [], activeId: null });
+});
+
+test("deletion cannot remove a different tool's record or change the remaining selection", async () => {
+  const f = fixture(), store = createStore(f.indexedDB);
+  const old = await store.append("pump", { operation: "heating" }, summary);
+  const selected = await store.append("pump", { operation: "cooling" }, summary);
+  assert.equal(await store.remove("temperature", old.id), false);
+  assert.equal((await store.load("pump")).records.length, 2);
+  await store.remove("pump", old.id);
+  assert.equal((await store.load("pump")).activeId, selected.id);
+  assert.equal(await store.remove("pump", "missing"), false);
+});
+
+test("an aborted deletion retains both the record and its selected state", async () => {
+  const f = fixture(), store = createStore(f.indexedDB);
+  const row = await store.append("temperature", { round: 1 }, summary);
+  f.control.abortNext = true;
+  await assert.rejects(store.remove("temperature", row.id), /abort/);
+  const state = await createStore(f.indexedDB).load("temperature");
+  assert.equal(state.records.length, 1); assert.equal(state.activeId, row.id);
 });

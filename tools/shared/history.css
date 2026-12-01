@@ -14,5 +14,11 @@
 .calc-history tbody tr:hover, .calc-history tr.is-current { background: #edf4ff; }
 .calc-history .calc-history-restore { padding: 2px 0; border: 0; background: transparent; color: #1e5bb5; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .calc-history .calc-history-more { display: block; margin: 12px auto 0; padding: 7px 14px; border: 1px solid #cbd9e9; border-radius: 7px; background: #f7faff; color: #1e5bb5; font-size: .875rem; cursor: pointer; }
+.calc-history th:last-child, .calc-history .calc-history-actions { position: sticky; right: 0; width: 52px; text-align: center; background: #f8fafd; }
+.calc-history th:last-child { z-index: 2; background: #f2f6fa; }
+.calc-history tr.is-current .calc-history-actions, .calc-history tbody tr:hover .calc-history-actions { background: #edf4ff; }
+.calc-history .calc-history-delete { display: inline-grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #8b6670; font-size: 1.375rem; line-height: 1; cursor: pointer; }
+.calc-history .calc-history-delete:hover:not(:disabled) { border-color: #efc6c9; background: #fff0f1; color: #b32f40; }
+.calc-history .calc-history-delete:disabled { opacity: .45; cursor: wait; }
 .calc-history [hidden] { display: none !important; }
 @media print { .calc-history-region { display: none !important; } }

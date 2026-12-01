@@ -105,6 +105,24 @@
       setActive(scope, id) {
         checkScope(scope);
         return transact("readwrite", (tx) => tx.objectStore("preferences").put({ scope, activeId: id || null }));
+      },
+      remove(scope, id) {
+        checkScope(scope);
+        if (typeof id !== "string" || !id) throw new Error("历史记录标识无效。");
+        return transact("readwrite", (tx, output) => {
+          const calculations = tx.objectStore("calculations");
+          const preferences = tx.objectStore("preferences");
+          calculations.get(id).onsuccess = (event) => {
+            const row = event.target.result;
+            output.value = false;
+            if (row && row.scope !== scope) return;
+            if (row) { calculations.delete(id); output.value = true; }
+            // Remove the selection atomically, so reopening cannot point at a deleted row.
+            preferences.get(scope).onsuccess = (event) => {
+              if (event.target.result?.activeId === id) preferences.put({ scope, activeId: null });
+            };
+          };
+        });
       }
     };
   }

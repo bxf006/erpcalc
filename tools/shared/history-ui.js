@@ -2,7 +2,7 @@
   "use strict";
   let store;
   try { store = window.EN14825HistoryStore.createStore(window.indexedDB); }
-  catch (error) { store = { load: () => Promise.reject(error), append: () => Promise.reject(error), setActive: () => Promise.reject(error) }; }
+  catch (error) { store = { load: () => Promise.reject(error), append: () => Promise.reject(error), setActive: () => Promise.reject(error), remove: () => Promise.reject(error) }; }
   const clone = (value) => JSON.parse(JSON.stringify(value));
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -26,7 +26,7 @@
     const table = element("table");
     table.setAttribute("aria-label", "历史计算记录");
     const head = element("thead"), headings = element("tr");
-    for (const text of ["计算时间", "类型", "工况", "结果"]) {
+    for (const text of ["计算时间", "类型", "工况", "结果", "操作"]) {
       const th = element("th", text); th.scope = "col"; headings.appendChild(th);
     }
     head.appendChild(headings); table.appendChild(head);
@@ -37,6 +37,7 @@
     details.appendChild(more);
     host.appendChild(status); host.appendChild(details);
     let rows = [], activeId = null, revision = 0, limit = 20;
+    const deleting = new Set();
     const message = (text, error = false) => { status.textContent = text; status.classList.toggle("is-error", error); };
 
     function render() {
@@ -44,7 +45,7 @@
       body.replaceChildren();
       if (!rows.length) {
         const tr = element("tr"), td = element("td", "暂无历史计算，成功计算后自动保存。");
-        td.colSpan = 4; tr.appendChild(td); body.appendChild(tr);
+        td.colSpan = 5; tr.appendChild(td); body.appendChild(tr);
       }
       for (const row of rows.slice(0, limit)) {
         const tr = element("tr");
@@ -56,6 +57,17 @@
         if (row.id === activeId) button.setAttribute("aria-current", "true");
         td.appendChild(button); tr.appendChild(td);
         for (const text of [row.summary.mode, row.summary.name || "未命名工况", row.summary.result]) tr.appendChild(element("td", text));
+        const actions = element("td", undefined, "calc-history-actions");
+        const remove = element("button", "×", "calc-history-delete");
+        remove.type = "button";
+        remove.title = "删除这条历史记录";
+        remove.setAttribute("aria-label", "删除记录：" + (row.summary.name || "未命名工况") + " · " + time);
+        remove.disabled = deleting.has(row.id);
+        remove.addEventListener("click", (event) => {
+          event.stopPropagation();
+          return removeRecord(row, remove);
+        });
+        actions.appendChild(remove); tr.appendChild(actions);
         tr.addEventListener("click", () => restore(row));
         body.appendChild(tr);
       }
@@ -64,13 +76,35 @@
     more.addEventListener("click", () => { limit += 20; render(); });
 
     async function restore(row) {
+      if (deleting.has(row.id)) return;
       revision++;
       try {
         await options.restore(clone(row.data));
+        if (deleting.has(row.id) || !rows.some((item) => item.id === row.id)) return;
         activeId = row.id; render();
         message("已恢复历史计算：" + (row.summary.name || row.summary.mode) + "。");
         await enqueue(() => store.setActive(options.scope, row.id));
       } catch (error) { message("恢复或保存选中状态失败：" + error.message, true); }
+    }
+    async function removeRecord(row, button) {
+      if (deleting.has(row.id)) return;
+      revision++;
+      deleting.add(row.id);
+      button.disabled = true;
+      message("正在删除历史记录…");
+      try {
+        await enqueue(() => store.remove(options.scope, row.id));
+        rows = rows.filter((item) => item.id !== row.id);
+        if (activeId === row.id) activeId = null;
+        deleting.delete(row.id);
+        if (document.activeElement === button) summary.focus({ preventScroll: true });
+        render();
+        message("已删除这条历史计算。");
+      } catch (error) {
+        deleting.delete(row.id);
+        render();
+        message("删除失败：" + error.message + "，历史记录仍保留。", true);
+      }
     }
     const ready = store.load(options.scope).then(async (state) => {
       rows = state.records; activeId = state.activeId; render();
