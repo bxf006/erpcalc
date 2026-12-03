@@ -133,3 +133,53 @@ test("cooling CSV identifies EER and condenser side; heating v1 input remains co
   assert.ok(!csv.includes("热源侧")); assert.ok(csv.includes(String(r.efficiencyRatio)));
   const legacy = C.calculate(input()); assert.equal(legacy.operation, "heating"); close(legacy.capacityKw, legacy.heatKw);
 });
+
+test("capacity and power kW/W combinations produce identical heating and cooling results", () => {
+  for (const operation of ["heating", "cooling"]) {
+    const base = C.calculate(input({ operation, measuredCapacityKw: 10 }));
+    for (const capacityUnit of ["kW", "W"]) for (const powerUnit of ["kW", "W"]) {
+      const r = C.calculate(input({ operation, measuredCapacityKw: capacityUnit === "W" ? 10000 : 10, capacityUnit, measuredPower: powerUnit === "W" ? 2500 : 2.5, powerUnit }));
+      close(r.measuredCapacityKw, 10); close(r.measuredPowerKw, 2.5);
+      close(r.capacityKw, base.capacityKw); close(r.powerKw, base.powerKw); close(r.efficiencyRatio, base.efficiencyRatio);
+      assert.deepEqual(r.unitWarnings, []);
+    }
+  }
+});
+
+test("100 kW warning threshold uses normalized units and checks unfinished fields independently", () => {
+  for (const unit of ["kW", "W"]) {
+    const raw = unit === "W" ? 100000 : 100;
+    assert.deepEqual(C.unitWarnings(input({ measuredCapacityKw: raw, capacityUnit: unit, measuredPower: raw, powerUnit: unit })), []);
+  }
+  const warnings = C.unitWarnings(input({ measuredCapacityKw: 100001, capacityUnit: "W", measuredPower: 100.001, powerUnit: "kW" }));
+  assert.deepEqual(warnings.map((row) => row.field), ["capacityUnit", "powerUnit"]);
+  for (const warning of warnings) { close(warning.valueKw, 100.001); assert.match(warning.message, /超过 100 kW/); }
+  assert.deepEqual(C.unitWarnings(input({ measuredCapacityKw: 10000, capacityUnit: "W", measuredPower: 2500, powerUnit: "W" })), []);
+  assert.equal(C.unitWarnings(input({ measuredCapacityKw: "", measuredPower: 101 }))[0].field, "powerUnit");
+  assert.equal(C.unitWarnings(input({ measuredCapacityKw: 101, measuredPower: "" }))[0].field, "capacityUnit");
+  assert.match(C.unitWarnings(input({ operation: "cooling", measuredCapacityKw: 101 }))[0].message, /制冷量/);
+});
+
+test("water-side magnitude warning uses computed kW, ignores the hidden direct input and checks flow units", () => {
+  const i = input({ capacityMethod: "water", measuredCapacityKw: 1e9, capacityUnit: "W", waterFlow: 18, waterFlowUnit: "m3/h", density: 1000, specificHeat: 4.186, inletC: 30, outletC: 35, loadPump: pump({ flow: 18 }) });
+  const r = C.calculate(i);
+  close(r.measuredCapacityKw, 104.65); assert.equal(r.unitWarnings[0].field, "waterFlowUnit");
+  assert.match(r.unitWarnings[0].message, /流量单位/);
+  const exactly100 = C.calculate({ ...i, specificHeat: 4 });
+  close(exactly100.measuredCapacityKw, 100); assert.equal(exactly100.unitWarnings.length, 0);
+});
+
+test("legacy capacity records default to kW and invalid explicit capacity units are rejected", () => {
+  close(C.calculate(input()).measuredCapacityKw, 10);
+  close(C.calculate(input({ measuredCapacityKw: 12 })).measuredCapacityKw, 12);
+  for (const capacityUnit of ["", null, "MW", "__proto__", "constructor"]) assert.throws(() => C.calculate(input({ capacityUnit })), /单位无效/);
+});
+
+test("CSV retains entered values and units alongside normalized kW results", () => {
+  const i = input({ measuredCapacityKw: "10000", capacityUnit: "W", measuredPower: "2500", powerUnit: "W" });
+  const r = C.calculate(i), csv = C.exportCsv(i, r);
+  assert.ok(csv.includes('"实测制热量录入值","10000","W"'));
+  assert.ok(csv.includes('"实测消耗功率录入值","2500","W"'));
+  assert.ok(csv.includes('"未修正制热量","10","kW"'));
+  assert.ok(csv.includes('"未修正消耗功率","2.5","kW"'));
+});

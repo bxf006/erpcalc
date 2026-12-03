@@ -3,7 +3,7 @@
   const engine = window.PumpCalculator;
   const $ = (id) => document.getElementById(id);
   const keys = ["mode", "flow", "flowUnit", "pressure", "pressureUnit", "type", "efficiencyMethod", "efficiency", "motorEfficiency"];
-  const baseFields = ["caseName", "capacityMethod", "measuredCapacityKw", "measuredPower", "powerUnit", "waterFlow", "waterFlowUnit", "inletC", "outletC", "density", "specificHeat", "notes"];
+  const baseFields = ["caseName", "capacityMethod", "capacityUnit", "measuredCapacityKw", "measuredPower", "powerUnit", "waterFlow", "waterFlowUnit", "inletC", "outletC", "density", "specificHeat", "notes"];
   const pumps = {};
   let activeOperation = "heating";
   const drafts = { heating: null, cooling: null };
@@ -58,6 +58,9 @@
     text("capacityMethodLabel", capacityLabel + "输入方式");
     text("measuredOption", "直接输入实测" + capacityLabel);
     text("measuredCapacityLabel", "未修正实测" + capacityLabel);
+    $("capacityUnit").setAttribute("aria-label", capacityLabel + "单位");
+    $("measuredCapacityKw").placeholder = $("capacityUnit").value === "W" ? "如 10000" : "如 10.000";
+    $("measuredPower").placeholder = $("powerUnit").value === "W" ? "如 2500" : "如 2.500";
     text("capacityResultLabel", "修正后" + capacityLabel);
     text("ratioLabel", "修正后 " + ratioLabel);
     text("loadCircuitLabel", cooling ? "冷冻水侧" : "供暖水侧");
@@ -96,6 +99,12 @@
     const modes = [pumps.load.get("mode").value, ...($("sourceEnabled").checked ? [pumps.source.get("mode").value] : [])];
     text("meterHint", "填未修正实测值；总功率含机组" + (modes.some((v) => ["integrated", "assist"].includes(v)) ? "及内置泵" : "运行") + "功率，不含试验台外置泵。");
     updateStorageStatus();
+    updateUnitWarning();
+  }
+  function updateUnitWarning() {
+    const warnings = engine.unitWarnings(readInput());
+    $("unitWarning").hidden = warnings.length === 0;
+    $("unitWarning").textContent = warnings.map((warning) => warning.message).join("\n");
   }
   function updateStorageStatus() {
     const state = storageStates[activeOperation];
@@ -200,9 +209,14 @@
     event?.preventDefault(); clearError(); sync();
     try {
       const input = readInput(); const result = engine.calculate(input);
+      if (result.unitWarnings.length && !window.confirm(result.unitWarnings.map((warning) => warning.message).join("\n\n") + "\n\n1 kW = 1000 W。单位正确请点“确定”继续计算；需要修改请点“取消”。")) {
+        markDirty();
+        $(result.unitWarnings[0].field).focus();
+        return;
+      }
       currentInput = input; currentResult = result; dirty = false; render(input, result);
       $("demoNotice").hidden = !demo;
-      const record = { schemaVersion: 1, calculatorVersion: "1.2", operation: activeOperation, savedAt: new Date().toISOString(), input, result, demo };
+      const record = { schemaVersion: 1, calculatorVersion: "1.3", operation: activeOperation, savedAt: new Date().toISOString(), input, result, demo };
       persist(activeOperation, () => store.saveCase(record), "saved", "本地保存失败，本次结果尚未保存");
       if (history) history.save(record, { name: input.caseName, mode: engine.OPERATIONS[activeOperation].label, result: result.ratioLabel + " " + format(result.efficiencyRatio) + " · " + format(result.capacityKw, 3) + " kW" });
     } catch (error) { markDirty(); showError(error); }
@@ -225,7 +239,7 @@
     $("process").replaceChildren(element("p", "计算完成后显示代入过程。", "hint")); sync();
   }
   function applyInput(input) {
-    for (const key of baseFields) $(key).value = input[key] ?? $(key).defaultValue;
+    for (const key of baseFields) $(key).value = input[key] ?? (key === "capacityUnit" ? "kW" : $(key).defaultValue);
     $("sourceEnabled").checked = input.sourceEnabled === true;
     for (const prefix of ["load", "source"]) for (const key of keys) if (input[prefix + "Pump"]?.[key] !== undefined) pumps[prefix].get(key).value = String(input[prefix + "Pump"][key]);
     sync();
@@ -251,7 +265,8 @@
     if (!Object.hasOwn(engine.OPERATIONS, input.operation)) throw new Error("运行模式无效，应为制热或制冷。");
     for (const key of baseFields) if (input[key] !== undefined && !["string", "number"].includes(typeof input[key])) throw new Error("工况字段 " + key + " 格式无效。");
     if (input.sourceEnabled !== undefined && typeof input.sourceEnabled !== "boolean") throw new Error("热源侧启用状态无效。");
-    const choices = { capacityMethod: ["measured", "water"], powerUnit: ["kW", "W"], waterFlowUnit: ["m3/h", "L/min", "L/s", "m3/s"] };
+    input = { ...input, capacityUnit: input.capacityUnit === undefined ? "kW" : input.capacityUnit };
+    const choices = { capacityMethod: ["measured", "water"], capacityUnit: ["kW", "W"], powerUnit: ["kW", "W"], waterFlowUnit: ["m3/h", "L/min", "L/s", "m3/s"] };
     for (const [key, values] of Object.entries(choices)) if (!values.includes(input[key])) throw new Error("工况字段 " + key + " 无效。");
     for (const prefix of ["load", "source"]) {
       const p = input[prefix + "Pump"];

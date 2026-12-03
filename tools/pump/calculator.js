@@ -9,6 +9,7 @@
   const OPERATIONS = Object.freeze({ heating: { label: "制热", capacityLabel: "制热量", ratioLabel: "COP" }, cooling: { label: "制冷", capacityLabel: "制冷量", ratioLabel: "EER" } });
   const FLOW_FACTORS = Object.freeze({ "m3/h": 1 / 3600, "L/min": 1 / 60000, "L/s": 0.001, "m3/s": 1 });
   const PRESSURE_FACTORS = Object.freeze({ kPa: 1000, Pa: 1, bar: 100000 });
+  const POWER_FACTORS = Object.freeze({ kW: 1, W: 0.001 });
   const MODES = Object.freeze({ external: "非内置泵", integrated: "内置泵 · 有机外余压", assist: "内置泵 · 无可用余压 / 需辅助泵", none: "不作水泵修正" });
   class InputError extends Error {
     constructor(field, message) { super(message); this.name = "InputError"; this.field = field; }
@@ -73,6 +74,52 @@
       heatClause: input.mode === "assist" ? "无可用余压：制热量不修正" : (input.mode === "integrated" ? (type === "glandless" ? "4.1.4.4.3 / 式 (4)" : "4.1.4.4.4 / 式 (5)") : (type === "glandless" ? "4.1.4.4.5 / 式 (6)" : "4.1.4.4.5 / 式 (7)"))
     };
   }
+  function capacityMeasurement(input, cooling = input.operation === "cooling") {
+    const capacityLabel = cooling ? "制冷量" : "制热量";
+    if (input.capacityMethod === "measured") {
+      // The legacy field name is retained; capacityUnit now describes its entered value.
+      const unit = input.capacityUnit === undefined ? "kW" : input.capacityUnit;
+      return { measuredCapacityKw: convert(input.measuredCapacityKw ?? input.measuredHeatKw, unit, POWER_FACTORS, "measuredCapacityKw", "未修正实测" + capacityLabel), water: null };
+    }
+    if (input.capacityMethod !== "water") throw new InputError("capacityMethod", "请选择" + capacityLabel + "输入方式。");
+    const q = flowM3s(input.waterFlow, input.waterFlowUnit, "waterFlow");
+    const density = number(input.density, "density", "介质密度", 0, true);
+    const cp = number(input.specificHeat, "specificHeat", "介质比热容", 0, true);
+    const inlet = number(input.inletC, "inletC", "进水温度");
+    const outlet = number(input.outletC, "outletC", "出水温度");
+    const deltaTK = cooling ? inlet - outlet : outlet - inlet;
+    if (deltaTK <= 0) throw new InputError("outletC", cooling ? "制冷工况出水温度必须低于进水温度。" : "制热工况出水温度必须高于进水温度。");
+    const measuredCapacityKw = q * density * cp * deltaTK;
+    if (!Number.isFinite(measuredCapacityKw) || measuredCapacityKw <= 0) throw new InputError("waterFlow", "水侧" + capacityLabel + "超出可计算范围。");
+    return { measuredCapacityKw, water: { flowM3s: q, density, specificHeat: cp, inletC: inlet, outletC: outlet, deltaTK } };
+  }
+  function powerMeasurement(input) {
+    if (!Object.hasOwn(POWER_FACTORS, input.powerUnit)) throw new InputError("powerUnit", "消耗功率单位无效。");
+    return convert(input.measuredPower, input.powerUnit, POWER_FACTORS, "measuredPower", "未修正实测消耗功率");
+  }
+  function unitWarnings(input) {
+    const warnings = [];
+    const label = input.operation === "cooling" ? "制冷量" : "制热量";
+    const kwText = (value) => value.toLocaleString("zh-CN", { maximumSignificantDigits: 15, useGrouping: false });
+    // Validate independently, so an unfinished field does not suppress the other warning.
+    try {
+      const { measuredCapacityKw } = capacityMeasurement(input);
+      if (measuredCapacityKw > 100) {
+        const water = input.capacityMethod === "water";
+        const entered = input.measuredCapacityKw ?? input.measuredHeatKw;
+        const unit = input.capacityUnit === undefined ? "kW" : input.capacityUnit;
+        warnings.push({ field: water ? "waterFlowUnit" : "capacityUnit", valueKw: measuredCapacityKw,
+          message: water ? "水侧计算的" + label + "为 " + kwText(measuredCapacityKw) + " kW，超过 100 kW，请核对流量单位和进出水温。"
+            : label + "输入 " + entered + " " + unit + "，折合 " + kwText(measuredCapacityKw) + " kW，超过 100 kW，请确认 kW/W 单位是否选错。" });
+      }
+    } catch (_) {}
+    try {
+      const measuredPowerKw = powerMeasurement(input);
+      if (measuredPowerKw > 100) warnings.push({ field: "powerUnit", valueKw: measuredPowerKw,
+        message: "输入功率 " + input.measuredPower + " " + input.powerUnit + "，折合 " + kwText(measuredPowerKw) + " kW，超过 100 kW，请确认 kW/W 单位是否选错。" });
+    } catch (_) {}
+    return warnings;
+  }
   function calculate(input) {
     const operation = input?.operation === undefined ? "heating" : input.operation;
     if (!Object.hasOwn(OPERATIONS, operation)) throw new InputError("operation", "请选择制热或制冷模式。");
@@ -84,22 +131,9 @@
     // Pump heat has opposite capacity effects in heating and cooling (4.1.4.4).
     load.capacityCorrectionW = (cooling ? -1 : 1) * load.heatCorrectionW;
     if (source) source.capacityCorrectionW = 0;
-    let measuredCapacityKw, water = null;
-    if (input.capacityMethod === "measured") measuredCapacityKw = number(input.measuredCapacityKw ?? input.measuredHeatKw, "measuredCapacityKw", "未修正实测" + capacityLabel, 0, true);
-    else {
-      const q = flowM3s(input.waterFlow, input.waterFlowUnit, "waterFlow");
-      const density = number(input.density, "density", "介质密度", 0, true);
-      const cp = number(input.specificHeat, "specificHeat", "介质比热容", 0, true);
-      const inlet = number(input.inletC, "inletC", "进水温度");
-      const outlet = number(input.outletC, "outletC", "出水温度");
-      const deltaTK = cooling ? inlet - outlet : outlet - inlet;
-      if (deltaTK <= 0) throw new InputError("outletC", cooling ? "制冷工况出水温度必须低于进水温度。" : "制热工况出水温度必须高于进水温度。");
-      measuredCapacityKw = q * density * cp * deltaTK;
-      water = { flowM3s: q, density, specificHeat: cp, inletC: inlet, outletC: outlet, deltaTK };
-      if (load.flowM3s !== null && Math.abs(q - load.flowM3s) > 1e-9 * Math.max(q, load.flowM3s)) throw new InputError("load_flow", "水侧" + capacityLabel + "与负荷侧水泵修正应使用同一实测体积流量。");
-    }
-    if (!["kW", "W"].includes(input.powerUnit)) throw new InputError("powerUnit", "消耗功率单位无效。");
-    const measuredPowerKw = number(input.measuredPower, "measuredPower", "未修正实测消耗功率", 0, true) / (input.powerUnit === "W" ? 1000 : 1);
+    const { measuredCapacityKw, water } = capacityMeasurement(input, cooling);
+    if (water && load.flowM3s !== null && Math.abs(water.flowM3s - load.flowM3s) > 1e-9 * Math.max(water.flowM3s, load.flowM3s)) throw new InputError("load_flow", "水侧" + capacityLabel + "与负荷侧水泵修正应使用同一实测体积流量。");
+    const measuredPowerKw = powerMeasurement(input);
     const capacityCorrectionKw = load.capacityCorrectionW / 1000;
     // Source/condenser-side pumps correct input power only; useful capacity is measured on the load side.
     const powerCorrectionKw = (load.powerCorrectionW + (source ? source.powerCorrectionW : 0)) / 1000;
@@ -110,11 +144,12 @@
     const efficiencyRatio = capacityKw / powerKw;
     const rawRatio = measuredCapacityKw / measuredPowerKw;
     for (const value of [measuredCapacityKw, measuredPowerKw, capacityCorrectionKw, powerCorrectionKw, capacityKw, powerKw, efficiencyRatio, rawRatio]) if (!Number.isFinite(value)) throw new InputError("measuredPower", "输入超出可计算范围。");
-    const warnings = [];
+    const magnitudeWarnings = unitWarnings(input);
+    const warnings = magnitudeWarnings.map((warning) => warning.message);
     if (load.efficiencyMethod === "manual" || source?.efficiencyMethod === "manual") warnings.push("使用了手动总效率；结果按输入值计算，请核实其与 EN 14511-3:2018 附录 G 的一致性。");
     if (water) warnings.push("水侧" + capacityLabel + "采用输入密度和比热容；物性初始值为工程参考值，需按实际介质、浓度和平均水温确认。");
     if (load.mode === "none" || source?.mode === "none") warnings.push("已选择不修正的回路，请确认适用原因（例如专为有压配水网络设计），并填写工况备注。");
-    return { standard: STANDARD, operation, operationLabel, capacityLabel, ratioLabel, measuredCapacityKw, measuredPowerKw, rawRatio, water, load, source, capacityCorrectionKw, powerCorrectionKw, capacityKw, powerKw, efficiencyRatio, warnings,
+    return { standard: STANDARD, operation, operationLabel, capacityLabel, ratioLabel, measuredCapacityKw, measuredPowerKw, rawRatio, water, load, source, capacityCorrectionKw, powerCorrectionKw, capacityKw, powerKw, efficiencyRatio, warnings, unitWarnings: magnitudeWarnings,
       // Preserve the v1 heating API; cooling exposes EER instead of COP.
       ...(cooling ? { eer: efficiencyRatio, rawEer: rawRatio } : { measuredHeatKw: measuredCapacityKw, rawCop: rawRatio, heatCorrectionKw: capacityCorrectionKw, heatKw: capacityKw, cop: efficiencyRatio }) };
   }
@@ -126,6 +161,8 @@
   function exportCsv(input, result) {
     const capacityLabel = result.capacityLabel;
     const rows = [["项目", "数值", "单位 / 说明"], ["计算依据", STANDARD, "单工况水泵修正"], ["运行模式", result.operationLabel, ""], ["工况名称", input.caseName || "未命名工况", ""], ["备注", input.notes || "", ""], ["原始输入", JSON.stringify({ ...input, operation: result.operation }), "JSON / 完整精度"], ["未修正" + capacityLabel, result.measuredCapacityKw, "kW"], ["未修正消耗功率", result.measuredPowerKw, "kW"], ["未修正比值", result.rawRatio, "kW/kW"], [capacityLabel + "修正合计", result.capacityCorrectionKw, "kW / 带方向"], ["功率修正合计", result.powerCorrectionKw, "kW / 带方向"], ["修正后" + capacityLabel, result.capacityKw, "kW"], ["修正后消耗功率", result.powerKw, "kW"], [result.ratioLabel, result.efficiencyRatio, "kW/kW"]];
+    if (input.capacityMethod === "measured") rows.push(["实测" + capacityLabel + "录入值", input.measuredCapacityKw ?? input.measuredHeatKw, input.capacityUnit === undefined ? "kW" : input.capacityUnit]);
+    rows.push(["实测消耗功率录入值", input.measuredPower, input.powerUnit]);
     for (const [label, p] of [["负荷侧", result.load], [result.operation === "cooling" ? "冷却侧" : "热源侧", result.source]]) {
       if (!p) continue;
       rows.push([label + "水泵配置", p.modeLabel, ""], [label + "流量", p.flowM3s, "m³/s"], [label + "压差绝对值", p.pressurePa, "Pa"], [label + "水力功率", p.hydraulicW, "W"], [label + "总效率", p.efficiency, "0–1"], [label + "效率方式", p.efficiencyMethod, ""], [label + "泵结构", p.type, "glandless=湿转子 / dry=干转子"], [label + "电机效率系数", p.motorEfficiency, "0–1"], [label + "功率修正", p.powerCorrectionW, "W / " + (p.powerClause || "不修正")]);
@@ -134,5 +171,5 @@
     result.warnings.forEach((w) => rows.push(["输入说明", w, ""]));
     return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   }
-  return Object.freeze({ STANDARD, OPERATIONS, MODES, InputError, flowM3s, glandlessEfficiency, dryEfficiency, calculatePump, calculate, exportCsv });
+  return Object.freeze({ STANDARD, OPERATIONS, MODES, InputError, flowM3s, glandlessEfficiency, dryEfficiency, calculatePump, calculate, unitWarnings, exportCsv });
 });
